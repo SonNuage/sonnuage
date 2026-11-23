@@ -197,7 +197,8 @@ public static class DownloadRequestEndpoints
     private static async Task<bool> OwnsPlaylistAsync(SonNuageDbContext db, Guid userId, Guid? playlistId, CancellationToken ct) =>
         playlistId is not { } id || await db.Playlists.AnyAsync(p => p.Id == id && p.OwnerId == userId, ct);
 
-    private static Task<int> UsedAsync(SonNuageDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Demandes du compte sur les dernières 24 h (imports lancés par un Jam compris).</summary>
+    internal static Task<int> UsedAsync(SonNuageDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct)
     {
         var since = now.AddDays(-1);
         return db.DownloadRequests.CountAsync(r => r.UserId == userId && r.CreatedAt > since, ct);
