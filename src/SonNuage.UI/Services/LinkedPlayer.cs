@@ -7,8 +7,24 @@ namespace SonNuage.UI.Services;
 /// le signale (claim) et les autres se taisent, puis affichent son état et lui transmettent leurs commandes,
 /// comme une télécommande. Quand il disparaît, chacun reprend sa file, en pause. « Lire ici » ramène la lecture.
 /// </summary>
-public sealed class LinkedPlayer : IPlayer, IRestorablePlayer, IConnectPlayer
+public sealed class LinkedPlayer : IPlayer, IRestorablePlayer, IConnectPlayer, IRoutablePlayer
 {
+    /// <summary>Dans un Jam, les commandes de l'utilisateur vont à l'hôte (voir <see cref="IPlayerRoute"/>).</summary>
+    public IPlayerRoute? Route
+    {
+        get => _route;
+        set
+        {
+            if (_route is not null) _route.ShownChanged -= OnShownChanged;
+            _route = value;
+            if (_route is not null) _route.ShownChanged += OnShownChanged;
+        }
+    }
+
+    private IPlayerRoute? _route;
+
+    private void OnShownChanged() => StateChanged?.Invoke();
+
     /// <summary>Le temps pour un lecteur actif de répondre à un nouvel arrivant.</summary>
     private static readonly TimeSpan HelloWait = TimeSpan.FromMilliseconds(300);
 
@@ -54,7 +70,11 @@ public sealed class LinkedPlayer : IPlayer, IRestorablePlayer, IConnectPlayer
 
     public string? RemoteName => IsRemote ? _activeName : null;
 
-    public PlayerState State => IsRemote ? _remote : _local.State;
+    /// <summary>
+    /// Ce que joue l'hôte d'un Jam quand le son sort chez lui, sinon l'appareil qui joue (celui-ci ou un autre du
+    /// compte). La synchro du Jam (<see cref="PlayerRouting.BypassAsync"/>) voit toujours le vrai lecteur.
+    /// </summary>
+    public PlayerState State => PlayerRouting.For(Route)?.Shown ?? (IsRemote ? _remote : _local.State);
 
     // Le fondu est un réglage du compte, appliqué par l'onglet qui joue : on l'affiche dès que ce lecteur sait le faire.
     public bool SupportsCrossfade => _local.SupportsCrossfade;
@@ -114,31 +134,74 @@ public sealed class LinkedPlayer : IPlayer, IRestorablePlayer, IConnectPlayer
     // ---- IPlayer : ici, ou transmis au lecteur actif ----
 
     public Task PlayAsync(IReadOnlyList<TrackDto> tracks, int startIndex = 0, bool? shuffle = null) =>
+        PlayerRouting.For(Route) is { } route ? PlayOnHostAsync(route, tracks, startIndex) :
         IsRemote ? SendAsync(new PlayerCommand("play", Tracks: tracks, Index: startIndex, Shuffle: shuffle)) : _local.PlayAsync(tracks, startIndex, shuffle);
+
+    /// <summary>Chez l'hôte, un seul titre part (« lire maintenant ») ; lecture aléatoire (index négatif) : l'un d'eux au hasard.</summary>
+    private static Task PlayOnHostAsync(IPlayerRoute route, IReadOnlyList<TrackDto> tracks, int startIndex)
+    {
+        if (tracks.Count == 0) return Task.CompletedTask;
+        var index = startIndex < 0 ? Random.Shared.Next(tracks.Count) : startIndex;
+        return index < tracks.Count ? route.PlayAsync(tracks[index]) : Task.CompletedTask;
+    }
 
     /// <summary>Sur un autre appareil, la radio part comme une simple liste : seul ce lecteur-ci sait demander la suite.</summary>
     public Task PlayStationAsync(string stationId, IReadOnlyList<TrackDto> tracks) =>
+        PlayerRouting.For(Route) is not null ? PlayAsync(tracks, 0) :
         IsRemote ? PlayAsync(tracks, 0, shuffle: false) : _local.PlayStationAsync(stationId, tracks);
 
-    public Task TogglePlayAsync() => IsRemote ? SendAsync(new PlayerCommand("toggle")) : _local.TogglePlayAsync();
+    public Task TogglePlayAsync() => PlayerRouting.For(Route) is { } route ? route.TogglePlayAsync() : IsRemote ? SendAsync(new PlayerCommand("toggle")) : _local.TogglePlayAsync();
 
-    public Task NextAsync() => IsRemote ? SendAsync(new PlayerCommand("next")) : _local.NextAsync();
+    public Task NextAsync() => PlayerRouting.For(Route) is { } route ? route.NextAsync() : IsRemote ? SendAsync(new PlayerCommand("next")) : _local.NextAsync();
 
-    public Task PreviousAsync() => IsRemote ? SendAsync(new PlayerCommand("previous")) : _local.PreviousAsync();
+    public Task PreviousAsync() => PlayerRouting.For(Route) is { } route ? route.PreviousAsync() : IsRemote ? SendAsync(new PlayerCommand("previous")) : _local.PreviousAsync();
 
     public Task SeekAsync(double seconds)
     {
+        if (PlayerRouting.For(Route) is { } route) return route.SeekAsync(seconds);
         if (!IsRemote) return _local.SeekAsync(seconds);
         _remote = _remote with { PositionSeconds = seconds };
         StateChanged?.Invoke();
         return SendAsync(new PlayerCommand("seek", seconds));
     }
 
-    public Task JumpToAsync(int queueIndex) => IsRemote ? SendAsync(new PlayerCommand("jump", Index: queueIndex)) : _local.JumpToAsync(queueIndex);
+    public async Task PlayAtAsync(IReadOnlyList<TrackDto> tracks, int startIndex, double startSeconds)
+    {
+        if (!IsRemote)
+        {
+            await _local.PlayAtAsync(tracks, startIndex, startSeconds);
+            return;
+        }
+        await PlayAsync(tracks, startIndex);
+        if (startSeconds > 0) await SeekAsync(startSeconds);
+    }
 
-    public Task SetShuffleAsync(bool shuffle) => IsRemote ? SendAsync(new PlayerCommand("shuffle", Flag: shuffle)) : _local.SetShuffleAsync(shuffle);
+    public Task SetSpeedAsync(double speed) => IsRemote ? Task.CompletedTask : _local.SetSpeedAsync(speed);
 
-    public Task SetRepeatAsync(RepeatMode mode) => IsRemote ? SendAsync(new PlayerCommand("repeat", Repeat: mode)) : _local.SetRepeatAsync(mode);
+    public Task JumpToAsync(int queueIndex) =>
+        PlayerRouting.For(Route) is { } route ? JumpOnHostAsync(route, queueIndex) :
+        IsRemote ? SendAsync(new PlayerCommand("jump", Index: queueIndex)) : _local.JumpToAsync(queueIndex);
+
+    /// <summary>
+    /// Un titre de la file affichée (celle de l'hôte, ou ce que la synchro a chargé pour lui) : le suivant passe par
+    /// « suivant », un autre est lancé chez l'hôte, celui en cours ne change rien.
+    /// </summary>
+    private Task JumpOnHostAsync(IPlayerRoute route, int queueIndex)
+    {
+        var state = State;
+        if (queueIndex < 0 || queueIndex >= state.Queue.Count || queueIndex == state.CurrentIndex) return Task.CompletedTask;
+        return queueIndex == state.CurrentIndex + 1 ? route.NextAsync() : route.PlayAsync(state.Queue[queueIndex]);
+    }
+
+    // Dans un Jam, la file, l'aléatoire et la répétition sont ceux de l'hôte, que SonNuage ne sait pas modifier : sans
+    // effet (sur la file locale, ils changeraient une file cachée ou seraient annulés par la synchro).
+    public Task SetShuffleAsync(bool shuffle) =>
+        PlayerRouting.For(Route) is not null ? Task.CompletedTask :
+        IsRemote ? SendAsync(new PlayerCommand("shuffle", Flag: shuffle)) : _local.SetShuffleAsync(shuffle);
+
+    public Task SetRepeatAsync(RepeatMode mode) =>
+        PlayerRouting.For(Route) is not null ? Task.CompletedTask :
+        IsRemote ? SendAsync(new PlayerCommand("repeat", Repeat: mode)) : _local.SetRepeatAsync(mode);
 
     public Task SetVolumeAsync(double volume)
     {
@@ -149,9 +212,10 @@ public sealed class LinkedPlayer : IPlayer, IRestorablePlayer, IConnectPlayer
     }
 
     public Task EnqueueAsync(IReadOnlyList<TrackDto> tracks, bool playNext) =>
+        PlayerRouting.For(Route) is { } route ? route.EnqueueAsync(tracks) :
         IsRemote ? SendAsync(new PlayerCommand("enqueue", Tracks: tracks, Flag: playNext)) : _local.EnqueueAsync(tracks, playNext);
 
-    public Task RemoveAtAsync(int queueIndex) => IsRemote ? SendAsync(new PlayerCommand("remove", Index: queueIndex)) : _local.RemoveAtAsync(queueIndex);
+    public Task RemoveAtAsync(int queueIndex) => PlayerRouting.For(Route) is not null ? Task.CompletedTask : IsRemote ? SendAsync(new PlayerCommand("remove", Index: queueIndex)) : _local.RemoveAtAsync(queueIndex);
 
     public Task ReloadSettingsAsync() => _local.ReloadSettingsAsync();
 

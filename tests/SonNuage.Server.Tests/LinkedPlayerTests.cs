@@ -193,6 +193,143 @@ public class LinkedPlayerTests
         Assert.Equal(supported, new LinkedPlayer(local, local, new Bus().Join("tab")).SupportsCrossfade);
     }
 
+    private sealed class RecordingRoute : IPlayerRoute
+    {
+        public bool Routes { get; set; } = true;
+        public List<string> Calls { get; } = [];
+        public Task TogglePlayAsync() { Calls.Add("toggle"); return Task.CompletedTask; }
+        public Task SetPlayingAsync(bool playing) { Calls.Add(playing ? "resume" : "pause"); return Task.CompletedTask; }
+        public void HoldLocalAudio() => Calls.Add("hold");
+        public Task SeekAsync(double seconds) { Calls.Add($"seek {seconds}"); return Task.CompletedTask; }
+        public Task NextAsync() { Calls.Add("next"); return Task.CompletedTask; }
+        public Task PreviousAsync() { Calls.Add("previous"); return Task.CompletedTask; }
+        public Task PlayAsync(TrackDto track) { Calls.Add($"play {track.Title}"); return Task.CompletedTask; }
+        public Task EnqueueAsync(IReadOnlyList<TrackDto> tracks) { Calls.Add($"enqueue {string.Join(",", tracks.Select(t => t.Title))}"); return Task.CompletedTask; }
+        public PlayerState? Shown { get; set; }
+        public event Action? ShownChanged;
+        public void Show(PlayerState? state) { Shown = state; ShownChanged?.Invoke(); }
+    }
+
+    [Fact]
+    public async Task When_the_sound_plays_on_the_host_the_player_shows_the_host()
+    {
+        // Jam « hôte seulement » : rien ne joue ici, mais le lecteur affiche et pilote ce que joue l'hôte.
+        var local = new FakePlayer();
+        var player = new LinkedPlayer(local, local, new Bus().Join("tab"));
+        await player.RestoreAsync();
+        await player.PlayAsync(Tracks, 0);
+        var route = new RecordingRoute();
+        player.Route = route;
+        var changes = 0;
+        player.StateChanged += () => changes++;
+
+        var host = PlayerState.Empty with { Queue = [Tracks[2]], CurrentIndex = 0, IsPlaying = true, PositionSeconds = 12 };
+        route.Show(host);
+
+        Assert.Equal(host, player.State);
+        Assert.True(changes > 0);
+        await player.TogglePlayAsync();
+        Assert.Equal(["toggle"], route.Calls);
+
+        route.Show(null);
+        Assert.Equal(local.State, player.State);
+    }
+
+    [Fact]
+    public async Task During_a_jam_the_users_commands_go_to_the_host()
+    {
+        // Dans un Jam, pause, saut, suivant ou « lire » doivent agir chez l'hôte : sur le lecteur local, la synchro les
+        // annulerait aussitôt.
+        var local = new FakePlayer();
+        var player = new LinkedPlayer(local, local, new Bus().Join("tab"));
+        await player.RestoreAsync();
+        await player.PlayAsync(Tracks, 0);
+        var route = new RecordingRoute();
+        player.Route = route;
+        var before = local.State;
+
+        await player.TogglePlayAsync();
+        await player.SeekAsync(42);
+        await player.NextAsync();
+        await player.PreviousAsync();
+        await player.PlayAsync(Tracks, 1);
+        await player.EnqueueAsync([Tracks[2]], playNext: false);
+
+        Assert.Equal(["toggle", "seek 42", "next", "previous", "play B", "enqueue C"], route.Calls);
+        Assert.Equal(before, local.State);
+    }
+
+    [Fact]
+    public async Task During_a_jam_the_queue_page_acts_on_the_hosts_queue()
+    {
+        // La file affichée est celle de l'hôte : y toucher un titre le fait jouer chez l'hôte (le suivant : « suivant »),
+        // et retirer, mélanger ou répéter ne touchent pas la file locale cachée.
+        var local = new FakePlayer();
+        var player = new LinkedPlayer(local, local, new Bus().Join("tab"));
+        await player.RestoreAsync();
+        await player.PlayAsync(Tracks, 0);
+        var route = new RecordingRoute();
+        player.Route = route;
+        route.Show(PlayerState.Empty with { Queue = [Tracks[2], Tracks[1], Tracks[0]], CurrentIndex = 0, IsPlaying = true });
+        var before = local.State;
+
+        await player.JumpToAsync(0);
+        await player.JumpToAsync(1);
+        await player.JumpToAsync(2);
+        await player.RemoveAtAsync(1);
+        await player.SetShuffleAsync(true);
+        await player.SetRepeatAsync(RepeatMode.One);
+
+        Assert.Equal(["next", "play A"], route.Calls);
+        Assert.Equal(before, local.State);
+    }
+
+    [Fact]
+    public async Task During_a_jam_shuffle_play_starts_one_of_the_tracks_on_the_host()
+    {
+        var local = new FakePlayer();
+        var player = new LinkedPlayer(local, local, new Bus().Join("tab"));
+        await player.RestoreAsync();
+        var route = new RecordingRoute();
+        player.Route = route;
+
+        await player.PlayAsync(Tracks, -1, shuffle: true);
+
+        var call = Assert.Single(route.Calls);
+        Assert.Contains(call, Tracks.Select(t => $"play {t.Title}"));
+    }
+
+    [Fact]
+    public async Task The_jam_sync_itself_drives_the_local_player()
+    {
+        var local = new FakePlayer();
+        var player = new LinkedPlayer(local, local, new Bus().Join("tab"));
+        await player.RestoreAsync();
+        var route = new RecordingRoute();
+        player.Route = route;
+
+        await PlayerRouting.BypassAsync(() => player.PlayAsync(Tracks, 0));
+
+        Assert.Empty(route.Calls);
+        Assert.Equal("A", local.State.Current?.Title);
+        // Le contournement reste propre à la synchro : une commande de l'utilisateur ensuite va toujours à l'hôte.
+        await player.NextAsync();
+        Assert.Equal(["next"], route.Calls);
+    }
+
+    [Fact]
+    public async Task Without_an_active_jam_commands_stay_local()
+    {
+        var local = new FakePlayer();
+        var player = new LinkedPlayer(local, local, new Bus().Join("tab"));
+        await player.RestoreAsync();
+        player.Route = new RecordingRoute { Routes = false };
+
+        await player.PlayAsync(Tracks, 1);
+
+        Assert.Equal("B", local.State.Current?.Title);
+    }
+
     private static async Task<(LinkedPlayer A, FakePlayer LocalA, LinkedPlayer B, FakePlayer LocalB, Bus Bus)> TwoTabsAsync()
     {
         var bus = new Bus();

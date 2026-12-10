@@ -54,6 +54,12 @@ public interface IPlayer
     bool SupportsCrossfade => false;
 
     Task PlayAsync(IReadOnlyList<TrackDto> tracks, int startIndex = 0, bool? shuffle = null);
+    /// <summary>Lance une file directement à une position (une seule requête de flux, au lieu de « début puis saut »).</summary>
+    async Task PlayAtAsync(IReadOnlyList<TrackDto> tracks, int startIndex, double startSeconds)
+    {
+        await PlayAsync(tracks, startIndex);
+        if (startSeconds > 0) await SeekAsync(startSeconds);
+    }
     /// <summary>
     /// Radio thématique : joue ses premiers morceaux puis demande la suite à la station tant qu'on l'écoute (sans
     /// lecture infinie, le lecteur s'arrête à la fin de ces morceaux).
@@ -74,6 +80,11 @@ public interface IPlayer
     Task ReloadSettingsAsync();
     /// <summary>Met à jour l'état favori d'une piste dans la file sans la recharger.</summary>
     void UpdateTrack(TrackDto track);
+    /// <summary>
+    /// Vitesse de lecture (1 = normale), hauteur conservée. Sert à rattraper en douceur un petit décalage (Jam) sans
+    /// saut audible. Sans effet sur un lecteur qui ne sait pas le faire.
+    /// </summary>
+    Task SetSpeedAsync(double speed) => Task.CompletedTask;
 }
 
 public interface IPlatformInfo
@@ -102,4 +113,83 @@ public interface IRestorablePlayer
     Task RestoreAsync();
     /// <summary>Avant un rechargement de la page : file et position enregistrées, lecture reprise après.</summary>
     Task PrepareReloadAsync() => Task.CompletedTask;
+}
+
+/// <summary>
+/// Où vont les commandes de l'utilisateur quand le lecteur local n'a pas la main : dans un Jam, au lecteur de l'hôte
+/// (sinon la synchro les annulerait aussitôt). <see cref="Routes"/> faux : rien n'est détourné.
+/// </summary>
+public interface IPlayerRoute
+{
+    bool Routes { get; }
+    Task TogglePlayAsync();
+    /// <summary>
+    /// Lecture ou pause, quel que soit l'état : pour une commande qui dit ce qu'elle veut (touche « pause » du casque,
+    /// notification) et que le lecteur local, muet ou en retard sur l'hôte, ne peut pas traduire en bascule.
+    /// </summary>
+    Task SetPlayingAsync(bool playing);
+    /// <summary>
+    /// Le système a coupé le son local (casque débranché, focus audio perdu) : la synchro ne doit pas le relancer.
+    /// L'hôte continue ; la prochaine commande de lecture de l'utilisateur lève la retenue au lieu d'aller à l'hôte.
+    /// </summary>
+    void HoldLocalAudio();
+    Task SeekAsync(double seconds);
+    Task NextAsync();
+    Task PreviousAsync();
+    /// <summary>Lancer ce titre tout de suite.</summary>
+    Task PlayAsync(TrackDto track);
+    Task EnqueueAsync(IReadOnlyList<TrackDto> tracks);
+
+    /// <summary>
+    /// Quand le son sort ailleurs (Jam « hôte seulement ») : l'état à afficher à la place du lecteur local, qui ne joue
+    /// rien ; null quand le lecteur local joue lui-même.
+    /// </summary>
+    PlayerState? Shown { get; }
+
+    /// <summary><see cref="Shown"/> a changé (titre, pause, ou simplement la position qui avance).</summary>
+    event Action? ShownChanged;
+}
+
+/// <summary>Un lecteur dont les commandes peuvent être détournées (voir <see cref="IPlayerRoute"/>).</summary>
+public interface IRoutablePlayer
+{
+    IPlayerRoute? Route { get; set; }
+}
+
+/// <summary>
+/// Les commandes de la synchro du Jam ne doivent pas être détournées vers l'hôte : elle les passe par
+/// <see cref="BypassAsync"/>, et ce marqueur ne vaut que pour ce flux asynchrone enfant. Pas pour toute la boucle :
+/// ce qu'elle déclenche d'autre (avancée de la position affichée) est lu par l'interface, qui doit voir l'hôte.
+/// </summary>
+public static class PlayerRouting
+{
+    private static readonly AsyncLocal<bool> Bypassed = new();
+
+    /// <summary>
+    /// Exécute ces commandes sur le lecteur local. Méthode asynchrone : le marqueur posé ici ne remonte pas à
+    /// l'appelant, ni avant ni après l'attente.
+    /// </summary>
+    public static async Task BypassAsync(Func<Task> commands)
+    {
+        Bypassed.Value = true;
+        await commands();
+    }
+
+    /// <summary>Lit l'état du vrai lecteur local (pas ce que la route affiche à sa place).</summary>
+    public static T Bypass<T>(Func<T> read)
+    {
+        var was = Bypassed.Value;
+        Bypassed.Value = true;
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            Bypassed.Value = was;
+        }
+    }
+
+    /// <summary>La route à suivre pour une commande de l'utilisateur, ou null pour le lecteur local.</summary>
+    public static IPlayerRoute? For(IPlayerRoute? route) => route is { Routes: true } && !Bypassed.Value ? route : null;
 }
