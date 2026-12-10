@@ -25,8 +25,12 @@ public static class EssentiaProtocol
 
     public static readonly Message Noise = new Other();
 
-    /// <summary>Demande d'analyse d'un fichier, sur une ligne.</summary>
-    public static string Request(string id, string path) => JsonSerializer.Serialize(new { id, path });
+    /// <summary>Demande d'analyse d'un fichier, sur une ligne ; <paramref name="loudnessOnly"/> : volume moyen seul.</summary>
+    public static string Request(string id, string path, bool loudnessOnly = false) =>
+        loudnessOnly ? JsonSerializer.Serialize(new { id, path, mode = "loudness" }) : JsonSerializer.Serialize(new { id, path });
+
+    /// <summary>Volume moyen plausible (LUFS) ; en dehors, la valeur est écartée.</summary>
+    private const double MinLoudness = -70, MaxLoudness = 5;
 
     public static Message Parse(string line)
     {
@@ -54,7 +58,8 @@ public static class EssentiaProtocol
         var bpm = Number(f["bpm"]) is { } b && b is > 0 and <= MaxBpm ? b : (double?)null;
         return new AudioFeatureValues(bpm, Unit("danceability"), Unit("energy"), Unit("valence"), Unit("happy"), Unit("sad"),
             Unit("relaxed"), Unit("aggressive"), Unit("party"), Unit("acoustic"), Unit("electronic"), Unit("instrumental"),
-            Styles(f["styles"]), SoundPrint.FromBase64(Text(f["sound"]))?.ToBytes());
+            Styles(f["styles"]), SoundPrint.FromBase64(Text(f["sound"]))?.ToBytes(),
+            Number(f["loudness"]) is { } l && l is >= MinLoudness and <= MaxLoudness ? l : null);
     }
 
     /// <summary>Paires [libellé, activation] ; ce qui n'en est pas une est écarté.</summary>

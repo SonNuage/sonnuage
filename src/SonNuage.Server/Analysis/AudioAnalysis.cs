@@ -15,11 +15,25 @@ public static class AudioAnalysis
     public static IQueryable<TrackAudioFeatures> UpToDate(SonNuageDbContext db) =>
         db.AudioFeatures.Where(f => f.Version >= TrackAudioFeatures.CurrentVersion && f.FileModifiedUtc == f.Track.FileModifiedUtc);
 
-    /// <summary>Morceaux à analyser : jamais analysés, analysés par une version dépassée, ou dont le fichier a changé.</summary>
+    /// <summary>
+    /// Morceaux à analyser : jamais analysés, analysés par une version dépassée, dont le fichier a changé, ou analysés
+    /// sans volume moyen à jour (ceux-là ne demandent que la mesure du volume, voir <see cref="NeedsFullAnalysis"/>).
+    /// </summary>
     public static IQueryable<Track> Pending(SonNuageDbContext db)
     {
-        var upToDate = UpToDate(db);
-        return db.Tracks.Where(t => !upToDate.Any(f => f.TrackId == t.Id));
+        var done = UpToDate(db).Where(f => f.Error != null || f.LoudnessVersion >= TrackAudioFeatures.CurrentLoudnessVersion);
+        return db.Tracks.Where(t => !done.Any(f => f.TrackId == t.Id));
+    }
+
+    /// <summary>Analyses à jour, à qui il ne manque que le volume moyen.</summary>
+    public static IQueryable<TrackAudioFeatures> LoudnessPending(SonNuageDbContext db) =>
+        UpToDate(db).Where(f => f.Error == null && f.LoudnessVersion < TrackAudioFeatures.CurrentLoudnessVersion);
+
+    /// <summary>Enregistre une mesure du volume moyen seul (null : non mesurable ; pas de nouvel essai avant un changement).</summary>
+    public static void RecordLoudness(TrackAudioFeatures row, double? loudness)
+    {
+        row.Loudness = loudness;
+        row.LoudnessVersion = TrackAudioFeatures.CurrentLoudnessVersion;
     }
 
     /// <summary>Tâches d'analyse en cours ou en attente.</summary>
@@ -49,6 +63,7 @@ public static class AudioAnalysis
         row.Instrumental = values?.Instrumental;
         row.Styles = values?.Styles;
         row.Sound = values?.Sound;
+        RecordLoudness(row, values?.Loudness);
     }
 
     public static async Task<AudioAnalysisStatusDto> StatusAsync(SonNuageDbContext db, bool available, bool enabled, CancellationToken ct)

@@ -332,7 +332,23 @@ public sealed class YoutubeDirect
             long.TryParse(f?["approxDurationMs"]?.GetValue<string>(), NumberStyles.None, CultureInfo.InvariantCulture, out var durationMs);
             best = new YoutubeAudio(videoId, url, mime, length, durationMs / 1000.0);
         }
-        return best;
+        return best is null ? null : best with { LoudnessLufs = Loudness(player) };
+    }
+
+    /// <summary>
+    /// Volume moyen de la vidéo (LUFS) que YouTube mesure pour sa propre normalisation : la lecture directe d'un Jam se
+    /// normalise ainsi sans analyse. <c>trackAbsoluteLoudnessLkfs</c>, sinon l'écart <c>loudnessDb</c> à la cible
+    /// <c>loudnessTargetLkfs</c> (-14 par défaut). Null si YouTube ne le donne pas.
+    /// </summary>
+    public static double? Loudness(JsonNode? player)
+    {
+        var config = player?["playerConfig"]?["audioConfig"];
+        if (Number(config?["trackAbsoluteLoudnessLkfs"]) is { } absolute) return Plausible(absolute);
+        if (Number(config?["loudnessDb"]) is { } relative) return Plausible((Number(config?["loudnessTargetLkfs"]) ?? -14) + relative);
+        return null;
+
+        static double? Plausible(double lufs) => lufs is >= -70 and <= 5 ? lufs : null;
+        static double? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
     }
 
     private static bool IsTransient(Exception ex) =>
@@ -340,7 +356,8 @@ public sealed class YoutubeDirect
 }
 
 /// <summary>Flux audio YouTube directement lisible (à lire avec un en-tête Range, sinon YouTube bride le débit).</summary>
-public sealed record YoutubeAudio(string VideoId, string Url, string MimeType, long ContentLength, double DurationSeconds);
+/// <param name="LoudnessLufs">Volume moyen mesuré par YouTube (voir <see cref="YoutubeDirect.Loudness"/>), pour la normalisation.</param>
+public sealed record YoutubeAudio(string VideoId, string Url, string MimeType, long ContentLength, double DurationSeconds, double? LoudnessLufs = null);
 
 /// <summary>
 /// Titre joué directement depuis YouTube, inconnu du serveur : il voyage comme un <see cref="TrackDto"/> ordinaire
@@ -350,10 +367,12 @@ public static class YoutubeTracks
 {
     private const string Prefix = "youtube:";
 
-    public static TrackDto Create(string videoId, string title, string artist, double durationSeconds) => new(
+    /// <param name="loudnessLufs">Volume moyen donné par YouTube : le titre a alors son gain de normalisation.</param>
+    public static TrackDto Create(string videoId, string title, string artist, double durationSeconds, double? loudnessLufs = null) => new(
         Id: IdFor(videoId), Title: title, ArtistId: Guid.Empty, ArtistName: artist, AlbumId: Guid.Empty, AlbumTitle: "",
         TrackNumber: null, DiscNumber: null, DurationSeconds: durationSeconds, Format: Prefix + videoId, IsLossless: false,
-        BitrateKbps: null, HasCover: false, IsFavorite: false);
+        BitrateKbps: null, HasCover: false, IsFavorite: false,
+        GainDb: loudnessLufs is { } l ? VolumeNormalization.GainFor(l) : null);
 
     public static string? VideoId(TrackDto? track) =>
         track?.Format is { } f && f.StartsWith(Prefix, StringComparison.Ordinal) ? f[Prefix.Length..] : null;

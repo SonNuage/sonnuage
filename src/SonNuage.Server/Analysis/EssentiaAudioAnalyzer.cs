@@ -45,14 +45,18 @@ public sealed class EssentiaAudioAnalyzer : IAudioAnalyzer, IDisposable
 
     public int Parallelism { get; }
 
-    public async Task<AudioAnalysisOutcome> AnalyzeAsync(string path, CancellationToken ct)
+    public Task<AudioAnalysisOutcome> AnalyzeAsync(string path, CancellationToken ct) => RunAsync(path, loudnessOnly: false, ct);
+
+    public Task<AudioAnalysisOutcome> MeasureLoudnessAsync(string path, CancellationToken ct) => RunAsync(path, loudnessOnly: true, ct);
+
+    private async Task<AudioAnalysisOutcome> RunAsync(string path, bool loudnessOnly, CancellationToken ct)
     {
         if (!Available) throw new AudioAnalyzerUnavailableException("Essentia analyzer is not installed.");
         await _slots.WaitAsync(ct);
         var worker = Take();
         try
         {
-            var result = await worker.AnalyzeAsync(path, ct);
+            var result = await worker.AnalyzeAsync(path, loudnessOnly, ct);
             if (result is not EssentiaProcess.Crashed crashed)
             {
                 Interlocked.Exchange(ref _crashes, 0);

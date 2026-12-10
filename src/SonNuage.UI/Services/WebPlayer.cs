@@ -40,6 +40,7 @@ public sealed class WebPlayer : IPlayer, IRestorablePlayer, IAdoptablePlayer, IA
     public event Action? StateChanged;
 
     public bool SupportsCrossfade => true;
+    public bool SupportsVolumeNormalization => true;
 
     public WebPlayer(IJSRuntime js, ApiClient api, PlaybackSettings settings, IKeyValueStore store, AccountStore accounts, PlayHistory history)
     {
@@ -237,7 +238,12 @@ public sealed class WebPlayer : IPlayer, IRestorablePlayer, IAdoptablePlayer, IA
     public async Task ReloadSettingsAsync()
     {
         await settings.LoadAsync();
-        if (_module is not null) await _module.InvokeVoidAsync("setCrossfade", settings.CrossfadeSeconds);
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setCrossfade", settings.CrossfadeSeconds);
+            // Normalisation activée ou coupée : le morceau en cours change de volume tout de suite.
+            await _module.InvokeVoidAsync("setGain", settings.GainFactor(_queue.Current));
+        }
         await ExtendAsync();
         await PrefetchAsync();
         Changed();
@@ -284,7 +290,7 @@ public sealed class WebPlayer : IPlayer, IRestorablePlayer, IAdoptablePlayer, IA
             return;
         }
         var m = await ModuleAsync();
-        await m.InvokeVoidAsync("load", Key(track), url, startAt, autoplay, track.DurationSeconds, crossfade);
+        await m.InvokeVoidAsync("load", Key(track), url, startAt, autoplay, track.DurationSeconds, crossfade, settings.GainFactor(track));
         await m.InvokeVoidAsync("setCrossfade", settings.CrossfadeSeconds);
         await m.InvokeVoidAsync("setMetadata", new
         {

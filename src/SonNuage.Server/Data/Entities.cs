@@ -141,6 +141,8 @@ public sealed class User
     public double CrossfadeSeconds { get; set; }
     public bool InfinitePlay { get; set; }
     public int InfiniteAhead { get; set; } = Contracts.PlaybackPreferences.DefaultAhead;
+    /// <summary>Normaliser le volume moyen des morceaux (<see cref="Contracts.VolumeNormalization"/>), sur tous les appareils.</summary>
+    public bool NormalizeVolume { get; set; }
     /// <summary>Contributeur : demandes de téléchargement permises sur 24 heures glissantes.</summary>
     public int RequestsPerDay { get; set; } = Contracts.DownloadRequestLimits.DefaultPerDay;
     /// <summary>Contributeur : ses demandes partent au téléchargement sans attendre un admin.</summary>
@@ -279,6 +281,8 @@ public sealed class TrackAudioFeatures
     /// <summary>Version des modèles et du calcul : la monter fait réanalyser toute la bibliothèque.</summary>
     /// <remarks>2 : styles Discogs (<see cref="Styles"/>). 3 : empreinte sonore (<see cref="Sound"/>).</remarks>
     public const int CurrentVersion = 3;
+    /// <summary>Version de la mesure du volume moyen : la monter fait remesurer (vite) toute la bibliothèque.</summary>
+    public const int CurrentLoudnessVersion = 1;
     public const int MaxErrorLength = 500;
 
     public Guid TrackId { get; set; }
@@ -309,6 +313,10 @@ public sealed class TrackAudioFeatures
     public string? Styles { get; set; }
     /// <summary>Empreinte sonore (<see cref="Analysis.SoundPrint"/>) : les radios enchaînent des morceaux qui se ressemblent.</summary>
     public byte[]? Sound { get; set; }
+    /// <summary>Volume moyen (sonie intégrée EBU R128, en LUFS) : sert à normaliser le volume. Null si non mesurable.</summary>
+    public double? Loudness { get; set; }
+    /// <summary>Version de la mesure de <see cref="Loudness"/> (0 : pas encore mesuré, analyse d'avant la normalisation).</summary>
+    public int LoudnessVersion { get; set; }
 }
 
 /// <summary>

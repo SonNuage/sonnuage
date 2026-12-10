@@ -22,6 +22,10 @@ let offset = 0;
 
 function position() { return offset + (audio.currentTime || 0); }
 
+// Normalisation du volume : facteur (0 à 1) propre au morceau de chaque élément, multiplié au volume choisi.
+function gainOf(el) { return el && el.sonGain !== undefined ? el.sonGain : 1; }
+function levelOf(el) { return userVolume * gainOf(el); }
+
 // key -> { url: objectURL | null, controller, done: Promise }
 const prefetched = new Map();
 
@@ -115,8 +119,8 @@ function crossfade(from, to, seconds) {
   to.volume = 0;
   fadeTimer = setInterval(() => {
     const k = Math.min((performance.now() - start) / (seconds * 1000), 1);
-    from.volume = userVolume * Math.cos(k * Math.PI / 2);
-    to.volume = userVolume * Math.sin(k * Math.PI / 2);
+    from.volume = levelOf(from) * Math.cos(k * Math.PI / 2);
+    to.volume = levelOf(to) * Math.sin(k * Math.PI / 2);
     if (k >= 1) finishFade();
   }, 50);
 }
@@ -130,10 +134,10 @@ function finishFade() {
     fading.load();
     fading = null;
   }
-  if (audio) audio.volume = userVolume;
+  if (audio) audio.volume = levelOf(audio);
 }
 
-export async function load(key, url, startAt, autoplay, duration, fade) {
+export async function load(key, url, startAt, autoplay, duration, fade, gain) {
   // Fondu demandé et un morceau qui joue encore : le nouveau part sur l'autre élément.
   const fadeFrom = fade > 0 && autoplay && audio.src && !audio.paused ? audio : null;
   if (fadeFrom) audio = audio.other;
@@ -146,6 +150,8 @@ export async function load(key, url, startAt, autoplay, duration, fade) {
   resumeAt = startAt || 0;
   lastReportedSecond = -1;
   offset = 0;
+  audio.sonGain = clampGain(gain);
+  if (!fadeFrom) audio.volume = levelOf(audio);
 
   const entry = prefetched.get(key);
   audio.src = entry && entry.url ? entry.url : url;
@@ -234,7 +240,16 @@ function canSeekTo(t) {
 }
 export function setVolume(v) {
   userVolume = Math.min(1, Math.max(0, v));
-  if (!fading) audio.volume = userVolume;
+  if (!fading) audio.volume = levelOf(audio);
+}
+
+function clampGain(g) { return typeof g === 'number' && isFinite(g) ? Math.min(1, Math.max(0, g)) : 1; }
+
+/** Normalisation activée ou coupée en cours de morceau : le facteur du morceau qui joue change aussitôt. */
+export function setGain(g) {
+  if (!audio) return;
+  audio.sonGain = clampGain(g);
+  if (!fading) audio.volume = levelOf(audio);
 }
 
 // Télécharge complètement les pistes suivantes (une à la fois) pour encaisser les coupures réseau.

@@ -52,6 +52,8 @@ public interface IPlayer
 
     /// <summary>Le lecteur sait enchaîner deux morceaux en fondu (sinon le réglage est masqué).</summary>
     bool SupportsCrossfade => false;
+    /// <summary>Le lecteur applique la normalisation du volume (<see cref="SonNuage.Contracts.VolumeNormalization"/>).</summary>
+    bool SupportsVolumeNormalization => false;
 
     Task PlayAsync(IReadOnlyList<TrackDto> tracks, int startIndex = 0, bool? shuffle = null);
     /// <summary>Lance une file directement à une position (une seule requête de flux, au lieu de « début puis saut »).</summary>

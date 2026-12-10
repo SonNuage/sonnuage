@@ -35,8 +35,29 @@ public class PlaybackSettingsSyncTests
 
         await settings.SaveAsync(StreamQuality.High, StreamQuality.Low, 4, 1.26, true, 2);
 
-        Assert.Equal(new PlaybackPreferences(1.3, true, 2), api.Remote);
+        Assert.Equal(new PlaybackPreferences(1.3, true, 2, false), api.Remote);
         Assert.Equal(StreamQuality.High, settings.Quality);
+    }
+
+    [Fact]
+    public async Task The_volume_normalization_follows_the_account_and_survives_an_older_server()
+    {
+        var store = new MemoryStore();
+        var api = new FakeApi { Remote = new PlaybackPreferences(0, false, 3, true) };
+        var settings = new PlaybackSettings(store, new AccountStore(store, multiAccount: false), api);
+        await settings.LoadAsync();
+        Assert.True(settings.NormalizeVolume);
+        var track = new TrackDto(Guid.NewGuid(), "T", Guid.Empty, "A", Guid.Empty, "B", null, null, 200, "flac", true, null, false, false, GainDb: -6);
+        Assert.Equal(0.501, settings.GainFactor(track), 3);
+
+        // Serveur antérieur à la normalisation : il ne la connaît pas, le réglage de l'appareil reste.
+        api.Remote = new PlaybackPreferences(1, true, 3);
+        await settings.LoadAsync();
+        Assert.True(settings.NormalizeVolume);
+
+        await settings.SaveAsync(StreamQuality.High, StreamQuality.Low, 2, 0, false, 3, normalizeVolume: false);
+        Assert.False(api.Remote!.NormalizeVolume);
+        Assert.Equal(1, settings.GainFactor(track));
     }
 
     [Fact]

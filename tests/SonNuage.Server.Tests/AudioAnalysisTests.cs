@@ -16,6 +16,8 @@ namespace SonNuage.Server.Tests;
 public sealed class AudioAnalysisFactory : SonNuageFactory
 {
     public readonly ConcurrentQueue<string> Analyzed = new();
+    /// <summary>Fichiers dont seul le volume moyen a été mesuré.</summary>
+    public readonly ConcurrentQueue<string> Measured = new();
     /// <summary>Plus grand nombre d'analyses menées en même temps.</summary>
     public int MaxInFlight;
     private int _inFlight;
@@ -55,8 +57,15 @@ public sealed class AudioAnalysisFactory : SonNuageFactory
                 ? new AudioAnalysisOutcome.Failed("RuntimeError: unreadable")
                 : new AudioAnalysisOutcome.Analyzed(new AudioFeatureValues(Bpm: 120, Danceability: 0.9, Energy: 0.8, Valence: 0.7,
                     Happy: 0.6, Sad: 0.1, Relaxed: 0.2, Aggressive: 0.3, Party: 0.5, Acoustic: 0.4, Electronic: 0.35, Instrumental: 0.05,
-                    Styles: "Rock---Pop Rock:0.6|Pop---Ballad:0.2"));
+                    Styles: "Rock---Pop Rock:0.6|Pop---Ballad:0.2", Loudness: -10));
             return outcome;
+        }
+
+        public Task<AudioAnalysisOutcome> MeasureLoudnessAsync(string path, CancellationToken ct)
+        {
+            owner.Measured.Enqueue(Path.GetFileName(path));
+            return Task.FromResult<AudioAnalysisOutcome>(new AudioAnalysisOutcome.Analyzed(
+                new AudioFeatureValues(null, null, null, null, null, null, null, null, null, null, null, null, Loudness: -7.5)));
         }
 
         private static void InterlockedMax(ref int target, int value)
@@ -119,6 +128,43 @@ public sealed class AudioAnalysisTests(AudioAnalysisFactory factory) : IClassFix
             (hit.Bpm, hit.Danceability, hit.Energy, hit.Valence, hit.Happy, hit.Sad, hit.Relaxed, hit.Aggressive, hit.Party, hit.Acoustic, hit.Electronic, hit.Instrumental));
         Assert.Equal("Rock---Pop Rock:0.6|Pop---Ballad:0.2", hit.Styles);
         Assert.Null(hit.Error);
+        Assert.Equal((-10, TrackAudioFeatures.CurrentLoudnessVersion), (hit.Loudness, hit.LoudnessVersion));
+    }
+
+    [Fact]
+    public async Task Tracks_carry_the_gain_that_brings_their_loudness_to_the_target()
+    {
+        var admin = await ReadyAsync();
+        var ids = await DbAsync(db => db.Tracks.Select(t => t.Id).ToListAsync(Ct));
+        var tracks = new List<TrackDto>();
+        foreach (var id in ids) tracks.Add((await admin.GetFromJsonAsync<TrackDto>($"/api/tracks/{id}", Ct))!);
+
+        // -10 LUFS mesurés, cible -16 : 6 dB de moins. Le morceau illisible n'a pas de gain (joué tel quel).
+        Assert.All(tracks.Where(t => t.Title != "Encore"), t => Assert.Equal(VolumeNormalization.TargetLufs + 10, t.GainDb));
+        Assert.All(tracks.Where(t => t.Title == "Encore"), t => Assert.Null(t.GainDb));
+    }
+
+    [Fact]
+    public async Task Tracks_analyzed_before_the_loudness_only_get_their_loudness_measured()
+    {
+        var admin = await ReadyAsync();
+        var analyzed = factory.Analyzed.Count;
+        var measured = factory.Measured.Count;
+        // Analyse d'avant la normalisation : à jour, mais sans volume moyen.
+        await DbAsync(db => db.AudioFeatures.Where(f => f.Track.Title == "Opening")
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LoudnessVersion, 0).SetProperty(f => f.Loudness, (double?)null), Ct));
+        Assert.Equal(1, (await admin.GetFromJsonAsync<AudioAnalysisStatusDto>("/api/admin/analysis", Ct))!.Pending);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync("/api/admin/analysis/run", null, Ct)).StatusCode);
+        await IdleAsync(admin);
+
+        Assert.Equal(analyzed, factory.Analyzed.Count);
+        Assert.Equal(["01 - Opening.wav"], factory.Measured.Skip(measured));
+        var row = await DbAsync(db => db.AudioFeatures.AsNoTracking().SingleAsync(f => f.Track.Title == "Opening", Ct));
+        // La mesure seule ne touche pas au reste de l'analyse.
+        Assert.Equal((-7.5, TrackAudioFeatures.CurrentLoudnessVersion, 120.0, (string?)null), (row.Loudness, row.LoudnessVersion, row.Bpm!.Value, row.Error));
+        // Rétabli pour les autres tests.
+        await DbAsync(db => db.AudioFeatures.Where(f => f.Track.Title == "Opening").ExecuteUpdateAsync(s => s.SetProperty(f => f.Loudness, -10), Ct));
     }
 
     [Fact]
@@ -282,6 +328,20 @@ public sealed class EssentiaProtocolTests
         var values = Assert.IsType<AudioAnalysisOutcome.Analyzed>(Assert.IsType<EssentiaProtocol.Result>(EssentiaProtocol.Parse(line)).Outcome).Values;
 
         Assert.Equal("Rock---Pop Rock:0.623|Pop---Ballad:0.21|Rock---Classic Rock:0.05", values.Styles);
+    }
+
+    [Fact]
+    public void The_loudness_is_read_and_a_loudness_only_request_says_so()
+    {
+        var values = Assert.IsType<AudioAnalysisOutcome.Analyzed>(Assert.IsType<EssentiaProtocol.Result>(
+            EssentiaProtocol.Parse("""{"id": "l", "features": {"loudness": -9.25}}""")).Outcome).Values;
+        Assert.Equal(-9.25, values.Loudness);
+        // Hors de toute valeur plausible : écarté.
+        Assert.Null(Assert.IsType<AudioAnalysisOutcome.Analyzed>(Assert.IsType<EssentiaProtocol.Result>(
+            EssentiaProtocol.Parse("""{"id": "l", "features": {"loudness": -200}}""")).Outcome).Values.Loudness);
+
+        Assert.Equal("""{"id":"x","path":"/m/a.flac","mode":"loudness"}""", EssentiaProtocol.Request("x", "/m/a.flac", loudnessOnly: true));
+        Assert.Equal("""{"id":"x","path":"/m/a.flac"}""", EssentiaProtocol.Request("x", "/m/a.flac"));
     }
 
     [Fact]

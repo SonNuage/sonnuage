@@ -1117,6 +1117,12 @@ namespace SonNuage.Server.Data.Migrations
                     b.Property<double?>("Instrumental")
                         .HasColumnType("REAL");
 
+                    b.Property<double?>("Loudness")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("LoudnessVersion")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("Party")
                         .HasColumnType("REAL");
 
@@ -1244,6 +1250,9 @@ namespace SonNuage.Server.Data.Migrations
                     b.Property<string>("ListenBrainzUserName")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("NormalizeVolume")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
