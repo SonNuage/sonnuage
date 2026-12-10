@@ -9,6 +9,21 @@ namespace SonNuage.Server.Tests;
 /// <summary>Lecture des réponses InnerTube pour la lecture YouTube directe (Jam) : choix du titre et du flux audio.</summary>
 public sealed class YoutubeDirectTests
 {
+    [Fact]
+    public void The_loudness_measured_by_youtube_gives_the_gain_of_a_direct_track()
+    {
+        Assert.Equal(-13.01, YoutubeDirect.Loudness(JsonNode.Parse("""
+            {"playerConfig": {"audioConfig": {"perceptualLoudnessDb": -13.01, "trackAbsoluteLoudnessLkfs": -13.01, "loudnessTargetLkfs": -14}}}
+            """)));
+        // Ancienne forme : écart à la cible.
+        Assert.Equal(-9.5, YoutubeDirect.Loudness(JsonNode.Parse("""{"playerConfig": {"audioConfig": {"loudnessDb": 4.5}}}""")));
+        Assert.Null(YoutubeDirect.Loudness(JsonNode.Parse("""{"playerConfig": {}}""")));
+
+        var track = YoutubeTracks.Create("abc", "Titre", "Artiste", 200, loudnessLufs: -13);
+        Assert.Equal(VolumeNormalization.TargetLufs + 13, track.GainDb);
+        Assert.Null(YoutubeTracks.Create("abc", "Titre", "Artiste", 200).GainDb);
+    }
+
     [Theory]
     [InlineData("3:04", 184)]
     [InlineData("1:02:03", 3723)]

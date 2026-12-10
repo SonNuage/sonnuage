@@ -14,6 +14,8 @@ public sealed record AlbumDto(
     bool HasCover,
     Guid? MusicBrainzReleaseId = null);
 
+/// <param name="GainDb">Gain de normalisation du volume, en dB (voir <see cref="VolumeNormalization"/>) : null tant que le
+/// volume moyen du morceau n'est pas mesuré (et sur un serveur antérieur à la normalisation).</param>
 public sealed record TrackDto(
     Guid Id,
     string Title,
@@ -29,7 +31,8 @@ public sealed record TrackDto(
     int? BitrateKbps,
     bool HasCover,
     bool IsFavorite,
-    int? Rating = null);
+    int? Rating = null,
+    double? GainDb = null);
 
 /// <param name="IsFavorite">Album dans les favoris du compte (absent d'un serveur antérieur à 1.20).</param>
 /// <param name="Rating">Note du compte, de 1 à 5 ; null sans note.</param>
@@ -122,17 +125,20 @@ public sealed record RadioRequest(IReadOnlyList<Guid> SeedTrackIds, IReadOnlyLis
 
 /// <summary>
 /// Réglages de lecture qui suivent le compte sur tous ses appareils : fondu enchaîné (0 à 5 s, au dixième),
-/// lecture infinie et nombre de morceaux choisis d'avance. La qualité et le pré-chargement restent propres à l'appareil.
+/// lecture infinie, nombre de morceaux choisis d'avance et normalisation du volume. La qualité et le pré-chargement
+/// restent propres à l'appareil.
 /// </summary>
-public sealed record PlaybackPreferences(double CrossfadeSeconds, bool InfinitePlay, int InfiniteAhead)
+/// <param name="NormalizeVolume">Normaliser le volume moyen (<see cref="VolumeNormalization"/>). Null à l'envoi : inchangé
+/// (une appli antérieure qui enregistre les autres réglages ne l'éteint pas) ; à la lecture : faux.</param>
+public sealed record PlaybackPreferences(double CrossfadeSeconds, bool InfinitePlay, int InfiniteAhead, bool? NormalizeVolume = null)
 {
     public const double MaxCrossfadeSeconds = 5;
     public const int DefaultAhead = 3;
     public const int MaxAhead = 10;
-    public static readonly PlaybackPreferences Default = new(0, false, DefaultAhead);
+    public static readonly PlaybackPreferences Default = new(0, false, DefaultAhead, false);
 
     /// <summary>Les mêmes bornes partout : serveur à l'enregistrement, appareils à la lecture.</summary>
     public PlaybackPreferences Clamped() =>
         new(Math.Round(Math.Clamp(double.IsFinite(CrossfadeSeconds) ? CrossfadeSeconds : 0, 0, MaxCrossfadeSeconds), 1),
-            InfinitePlay, Math.Clamp(InfiniteAhead, 1, MaxAhead));
+            InfinitePlay, Math.Clamp(InfiniteAhead, 1, MaxAhead), NormalizeVolume);
 }

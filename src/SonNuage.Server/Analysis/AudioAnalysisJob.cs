@@ -33,8 +33,10 @@ public sealed class AudioAnalysisJob(IAudioAnalyzer analyzer, AudioAnalysisSetti
         var db = ctx.Services.GetRequiredService<SonNuageDbContext>();
         EnsureEnabled();
         var recent = time.GetUtcNow().AddDays(-RecentDays);
+        // Un morceau déjà analysé à qui il ne manque que le volume moyen n'a besoin que de cette mesure (rapide).
+        var loudnessOnly = AudioAnalysis.LoudnessPending(db);
         var batch = await AudioAnalysis.Pending(db).OrderByDescending(t => t.CreatedAt >= recent).ThenBy(t => t.Id)
-            .Select(t => new { t.Id, t.FilePath, t.FileModifiedUtc, t.ArtistName, t.Title })
+            .Select(t => new { t.Id, t.FilePath, t.FileModifiedUtc, t.ArtistName, t.Title, LoudnessOnly = loudnessOnly.Any(f => f.TrackId == t.Id) })
             .Take(BatchSize).ToListAsync(ct);
 
         // Les fichiers partent côte à côte, autant que l'analyseur a de processus ; les résultats sont enregistrés un par
@@ -46,7 +48,7 @@ public sealed class AudioAnalysisJob(IAudioAnalyzer analyzer, AudioAnalysisSetti
         await Parallel.ForEachAsync(batch, parallel, async (t, token) =>
         {
             EnsureEnabled();
-            var outcome = await analyzer.AnalyzeAsync(t.FilePath, token);
+            var outcome = t.LoudnessOnly ? await analyzer.MeasureLoudnessAsync(t.FilePath, token) : await analyzer.AnalyzeAsync(t.FilePath, token);
             await save.WaitAsync(token);
             try
             {
@@ -55,7 +57,7 @@ public sealed class AudioAnalysisJob(IAudioAnalyzer analyzer, AudioAnalysisSetti
                     failed++;
                     ctx.Warn(Tx.Key("jobs.analysis.failed", ("track", Tx.Literal($"{t.ArtistName} - {t.Title}")), ("error", Tx.Literal(f.Error))));
                 }
-                await SaveAsync(db, t.Id, t.FileModifiedUtc, outcome, token);
+                await SaveAsync(db, t.Id, t.FileModifiedUtc, outcome, t.LoudnessOnly, token);
                 ctx.Report(++saved / (double)batch.Count);
             }
             finally
@@ -80,7 +82,7 @@ public sealed class AudioAnalysisJob(IAudioAnalyzer analyzer, AudioAnalysisSetti
         if (!settings.Settings.Enabled) throw new JobAbortedException(Tx.Key("jobs.analysis.disabled"));
     }
 
-    private async Task SaveAsync(SonNuageDbContext db, Guid trackId, DateTime fileModifiedUtc, AudioAnalysisOutcome outcome, CancellationToken ct)
+    private async Task SaveAsync(SonNuageDbContext db, Guid trackId, DateTime fileModifiedUtc, AudioAnalysisOutcome outcome, bool loudnessOnly, CancellationToken ct)
     {
         try
         {
@@ -92,7 +94,9 @@ public sealed class AudioAnalysisJob(IAudioAnalyzer analyzer, AudioAnalysisSetti
                 row = new TrackAudioFeatures { TrackId = trackId };
                 db.AudioFeatures.Add(row);
             }
-            AudioAnalysis.Record(row, outcome, fileModifiedUtc, time.GetUtcNow());
+            // Volume moyen seul : le reste de l'analyse (à jour) ne bouge pas ; un échec laisse le morceau sans gain.
+            if (loudnessOnly) AudioAnalysis.RecordLoudness(row, (outcome as AudioAnalysisOutcome.Analyzed)?.Values.Loudness);
+            else AudioAnalysis.Record(row, outcome, fileModifiedUtc, time.GetUtcNow());
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException)

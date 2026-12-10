@@ -122,18 +122,21 @@ public static class MeEndpoints
         {
             var userId = http.User.UserId();
             return await db.Users.Where(u => u.Id == userId)
-                .Select(u => new PlaybackPreferences(u.CrossfadeSeconds, u.InfinitePlay, u.InfiniteAhead)).SingleAsync(ct);
+                .Select(u => new PlaybackPreferences(u.CrossfadeSeconds, u.InfinitePlay, u.InfiniteAhead, u.NormalizeVolume)).SingleAsync(ct);
         });
 
         g.MapPut("/playback", async (PlaybackPreferences req, HttpContext http, SonNuageDbContext db, CancellationToken ct) =>
         {
             var prefs = req.Clamped();
             var userId = http.User.UserId();
+            // Normalisation absente de la demande (appli antérieure) : la valeur du compte reste.
+            var normalize = prefs.NormalizeVolume;
             await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s
                 .SetProperty(u => u.CrossfadeSeconds, prefs.CrossfadeSeconds)
                 .SetProperty(u => u.InfinitePlay, prefs.InfinitePlay)
-                .SetProperty(u => u.InfiniteAhead, prefs.InfiniteAhead), ct);
-            return prefs;
+                .SetProperty(u => u.InfiniteAhead, prefs.InfiniteAhead)
+                .SetProperty(u => u.NormalizeVolume, u => normalize ?? u.NormalizeVolume), ct);
+            return prefs with { NormalizeVolume = normalize ?? await db.Users.Where(u => u.Id == userId).Select(u => u.NormalizeVolume).SingleAsync(ct) };
         });
 
         g.MapGet("/recent", async (int? count, HttpContext http, SonNuageDbContext db, CancellationToken ct) =>

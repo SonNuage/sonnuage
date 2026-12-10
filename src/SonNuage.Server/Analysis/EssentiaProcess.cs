@@ -24,7 +24,7 @@ internal sealed class EssentiaProcess(AnalysisOptions options, string script, IL
     private Timer? _idle;
     private Process? _process;
 
-    public async Task<Result> AnalyzeAsync(string path, CancellationToken ct)
+    public async Task<Result> AnalyzeAsync(string path, bool loudnessOnly, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
@@ -32,7 +32,7 @@ internal sealed class EssentiaProcess(AnalysisOptions options, string script, IL
             _idle?.Change(Timeout.Infinite, Timeout.Infinite);
             var process = _process ?? await StartAsync(ct);
             var id = Guid.NewGuid().ToString("N");
-            await process.StandardInput.WriteLineAsync(EssentiaProtocol.Request(id, path).AsMemory(), ct);
+            await process.StandardInput.WriteLineAsync(EssentiaProtocol.Request(id, path, loudnessOnly).AsMemory(), ct);
             await process.StandardInput.FlushAsync(ct);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));

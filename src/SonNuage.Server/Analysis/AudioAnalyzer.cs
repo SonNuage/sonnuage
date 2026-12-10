@@ -14,12 +14,19 @@ public interface IAudioAnalyzer
     int Parallelism => 1;
 
     Task<AudioAnalysisOutcome> AnalyzeAsync(string path, CancellationToken ct);
+
+    /// <summary>
+    /// Volume moyen seul (<see cref="AudioFeatureValues.Loudness"/>), pour les morceaux analysés avant qu'il soit mesuré :
+    /// bien plus rapide qu'une analyse complète. Par défaut, une analyse complète.
+    /// </summary>
+    Task<AudioAnalysisOutcome> MeasureLoudnessAsync(string path, CancellationToken ct) => AnalyzeAsync(path, ct);
 }
 
 /// <summary>
 /// Caractéristiques d'un morceau : tempo en BPM, le reste de 0 à 1 (null quand le modèle n'a rien donné).
 /// <paramref name="Styles"/> : styles Discogs les plus probables, au format de <see cref="DiscogsStyles"/>.
 /// <paramref name="Sound"/> : empreinte sonore (<see cref="SoundPrint.ToBytes"/>), pour les radios.
+/// <paramref name="Loudness"/> : volume moyen (sonie intégrée EBU R128, en LUFS), pour la normalisation du volume.
 /// </summary>
 public sealed record AudioFeatureValues(
     double? Bpm,
@@ -35,7 +42,8 @@ public sealed record AudioFeatureValues(
     double? Electronic,
     double? Instrumental,
     string? Styles = null,
-    byte[]? Sound = null);
+    byte[]? Sound = null,
+    double? Loudness = null);
 
 /// <summary>Résultat de l'analyse d'un fichier : ses caractéristiques, ou la raison de l'échec.</summary>
 public abstract record AudioAnalysisOutcome

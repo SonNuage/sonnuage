@@ -77,6 +77,16 @@
                 <small class="muted">@L["settings.crossfadeHint"]</small>
             </label>
         }
+        @if (Player.SupportsVolumeNormalization)
+        {
+            <div class="field">
+                <label class="field check">
+                    <input type="checkbox" @bind="_normalize" />
+                    <span>@L["settings.normalizeVolume"]</span>
+                </label>
+                <small class="muted">@L["settings.normalizeVolumeHint"]</small>
+            </div>
+        }
         <div class="field">
             <label class="field check">
                 <input type="checkbox" @bind="_infinite" />
@@ -163,6 +173,7 @@
     private int _prefetch;
     private double _crossfade;
     private bool _infinite;
+    private bool _normalize;
     private int _ahead;
     private string _current = "";
     private string _next = "";
@@ -176,6 +187,7 @@
         _prefetch = Playback.PrefetchCount;
         _crossfade = Playback.CrossfadeSeconds;
         _infinite = Playback.InfinitePlay;
+        _normalize = Playback.NormalizeVolume;
         _ahead = Playback.InfiniteAhead;
         try
         {
@@ -190,7 +202,7 @@
     {
         StreamQualities.TryParse(_quality, out var q);
         StreamQualities.TryParse(_mobileQuality, out var m);
-        await Playback.SaveAsync(q, m, _prefetch, _crossfade, _infinite, _ahead);
+        await Playback.SaveAsync(q, m, _prefetch, _crossfade, _infinite, _ahead, _normalize);
         await Player.ReloadSettingsAsync();
         Ui.Notify(L["settings.saved"]);
     }

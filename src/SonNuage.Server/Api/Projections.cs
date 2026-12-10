@@ -22,7 +22,10 @@ public static class Projections
         t.BitrateKbps,
         t.Album.CoverPath != null || t.Album.HasEmbeddedCover,
         db.Favorites.Any(f => f.UserId == userId && f.TrackId == t.Id),
-        db.Ratings.Where(r => r.UserId == userId && r.ItemId == t.Id).Select(r => (int?)r.Value).FirstOrDefault());
+        db.Ratings.Where(r => r.UserId == userId && r.ItemId == t.Id).Select(r => (int?)r.Value).FirstOrDefault(),
+        // Gain de normalisation : d'après le volume moyen mesuré par l'analyse audio (voir VolumeNormalization).
+        db.AudioFeatures.Where(f => f.TrackId == t.Id && f.Loudness != null)
+            .Select(f => (double?)(VolumeNormalization.TargetLufs - f.Loudness!.Value)).FirstOrDefault());
 
     public static readonly Expression<Func<Album, AlbumDto>> Album = a => new AlbumDto(
         a.Id,

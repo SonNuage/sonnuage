@@ -4,6 +4,7 @@ Processus de longue durée piloté par le serveur (EssentiaAudioAnalyzer) : les 
 chaque ligne JSON lue sur l'entrée standard ({"id": "...", "path": "..."}) donne une ligne JSON sur la sortie
 standard : {"id": "...", "features": {...}, "seconds": 4.2} ou {"id": "...", "error": "..."}.
 Au démarrage, une ligne {"ready": true, "version": 1} (ou {"fatal": "..."} et sortie en erreur).
+Avec {"id": "...", "path": "...", "mode": "loudness"}, seul le volume moyen est mesuré : {"features": {"loudness": -9.1}}.
 
 Modèles Essentia (https://essentia.upf.edu/models/, licence CC BY-NC-SA 4.0) :
 - discogs-effnet-bs64-1 (plongements) et ses têtes de classification (humeurs, dansabilité, voix/instrumental) ;
@@ -14,6 +15,8 @@ Modèles Essentia (https://essentia.upf.edu/models/, licence CC BY-NC-SA 4.0) :
   « styles » : [["Rock---Pop Rock", 0.62], …].
 
 Pour borner le temps de calcul, seules les trois minutes du milieu du morceau sont analysées (décodées par ffmpeg).
+Le volume moyen (« loudness » : sonie intégrée EBU R128, en LUFS, LoudnessEBUR128 d'Essentia) se mesure à part, en
+stéréo, sur six minutes au plus (le milieu d'un morceau plus long) : c'est lui qui sert à normaliser le volume.
 Usage : python -I essentia_analyzer.py --models /opt/analysis/models [--threads 2] [--nice 10] [--ffmpeg ffmpeg]
 """
 
@@ -32,6 +35,10 @@ SAMPLE_RATE = 16000
 TEMPO_SAMPLE_RATE = 11025
 MAX_SECONDS = 180.0
 MIN_SECONDS = 3.0
+# Volume moyen : stéréo à 44,1 kHz (à 22 kHz, la mesure s'écarte jusqu'à 0,8 dB de celle d'ffmpeg sur un son riche en
+# aigus), six minutes au plus, soit au plus ~130 Mo de flottants en mémoire.
+LOUDNESS_SAMPLE_RATE = 44100
+LOUDNESS_MAX_SECONDS = 360.0
 
 EFFNET = "discogs-effnet-bs64-1.pb"
 MUSICNN = "msd-musicnn-1.pb"
@@ -101,10 +108,10 @@ def probe_duration(ffprobe, file):
         return None
 
 
-def decode(ffmpeg, file, start, seconds):
-    """Audio de [start, start + seconds], mono, 16 kHz, en flottants 32 bits."""
+def decode(ffmpeg, file, start, seconds, channels=1, rate=SAMPLE_RATE):
+    """Audio de [start, start + seconds], mono 16 kHz par défaut, en flottants 32 bits (entrelacés en stéréo)."""
     out = subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", file,
-                          "-map", "0:a:0", "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"],
+                          "-map", "0:a:0", "-ac", str(channels), "-ar", str(rate), "-f", "f32le", "-"],
                          capture_output=True, timeout=300, check=False)
     if out.returncode != 0:
         message = out.stderr.decode("utf-8", "replace").strip().splitlines()
@@ -143,6 +150,7 @@ class Analyzer:
         with open(path(GENRE_LABELS), encoding="utf-8") as labels:
             self.styles = json.load(labels)["classes"]
         self.resample = es.Resample(inputSampleRate=SAMPLE_RATE, outputSampleRate=TEMPO_SAMPLE_RATE)
+        self.ebur128 = es.LoudnessEBUR128(sampleRate=LOUDNESS_SAMPLE_RATE)
 
     def load(self, file):
         """
@@ -159,9 +167,30 @@ class Analyzer:
             raise ValueError(f"audio too short ({len(audio) / SAMPLE_RATE:.1f} s)")
         return audio
 
+    def loudness(self, file):
+        """
+        Sonie intégrée EBU R128 (LUFS) du morceau, ou de ses six minutes du milieu s'il est plus long. Le blocage
+        (« gating ») de la norme écarte les silences : une intro calme ne fausse pas la mesure. None si tout est silence.
+        """
+        if not os.path.isfile(file):
+            raise FileNotFoundError(f"no such file: {file}")
+        duration = probe_duration(self.ffprobe, file)
+        start = max(0.0, (duration - LOUDNESS_MAX_SECONDS) / 2) if duration else 0.0
+        samples = decode(self.ffmpeg, file, start, LOUDNESS_MAX_SECONDS, channels=2, rate=LOUDNESS_SAMPLE_RATE)
+        stereo = samples[: len(samples) // 2 * 2].reshape(-1, 2)
+        if len(stereo) < MIN_SECONDS * LOUDNESS_SAMPLE_RATE:
+            raise ValueError(f"audio too short ({len(stereo) / LOUDNESS_SAMPLE_RATE:.1f} s)")
+        integrated = self.ebur128(stereo)[2]
+        # Silence complet : Essentia rend une valeur très basse (≈ -70 LUFS et moins), sans intérêt pour un gain.
+        return rounded(integrated) if integrated is not None and math.isfinite(integrated) and integrated > -70 else None
+
     def analyze(self, file):
         audio = self.load(file)
         features = {}
+        try:
+            features["loudness"] = self.loudness(file)
+        except Exception:  # le volume moyen manque, le reste de l'analyse vaut quand même
+            features["loudness"] = None
         embeddings = self.effnet(audio)
         for name, head, index in self.heads:
             features[name] = rounded(head(embeddings)[:, index].mean())
@@ -208,7 +237,10 @@ def main():
             request = json.loads(line)
             request_id = request.get("id")
             started = time.monotonic()
-            features = analyzer.analyze(request["path"])
+            if request.get("mode") == "loudness":
+                features = {"loudness": analyzer.loudness(request["path"])}
+            else:
+                features = analyzer.analyze(request["path"])
             send(channel, {"id": request_id, "features": features, "seconds": round(time.monotonic() - started, 2)})
         except Exception as ex:  # un fichier illisible n'arrête pas le processus
             send(channel, {"id": request_id, "error": f"{type(ex).__name__}: {ex}"[:500]})

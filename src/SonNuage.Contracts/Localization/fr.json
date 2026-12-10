@@ -538,6 +538,8 @@
     "crossfadeOff": "désactivé",
     "seconds": "{value} s",
     "crossfadeHint": "Le morceau suivant commence pendant que celui-ci s'éteint (0 à 5 s).",
+    "normalizeVolume": "Normaliser le volume moyen",
+    "normalizeVolumeHint": "Ramène chaque morceau à un même volume moyen, mesuré par l'analyse audio, sans toucher au son : plus de morceau bien plus fort que le précédent. Les morceaux pas encore analysés jouent tels quels. Suit le compte sur tous ses appareils.",
     "infinitePlay": "Lecture infinie",
     "infinitePlayHint": "En fin de file, ajoute des morceaux proches (même genre, puis même artiste) pour que la musique ne s'arrête pas.",
     "infiniteAhead": "Morceaux choisis d'avance",

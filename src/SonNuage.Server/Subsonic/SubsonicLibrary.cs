@@ -13,7 +13,7 @@ public static class SubsonicLibrary
 
     public sealed record SongRow(Guid Id, string Title, string ArtistName, Guid ArtistId, string AlbumArtistName, string AlbumTitle,
         Guid AlbumId, int? TrackNumber, int? DiscNumber, int? Year, string? Genre, double Duration, int? Bitrate, int? SampleRate,
-        long Size, string FilePath, bool HasCover, DateTimeOffset Created, DateTimeOffset? Starred, Guid? MusicBrainzId, int PlayCount, int? Rating);
+        long Size, string FilePath, bool HasCover, DateTimeOffset Created, DateTimeOffset? Starred, Guid? MusicBrainzId, int PlayCount, int? Rating, double? Loudness = null);
 
     public sealed record AlbumRow(Guid Id, string Title, Guid ArtistId, string ArtistName, int? Year, int SongCount, double Duration,
         bool HasCover, DateTimeOffset Created, string? Genre, Guid? MusicBrainzId, int PlayCount, DateTimeOffset? Starred, int? Rating);
@@ -31,7 +31,11 @@ public static class SubsonicLibrary
         db.Favorites.Where(f => f.UserId == userId && f.TrackId == t.Id).Select(f => (DateTimeOffset?)f.CreatedAt).FirstOrDefault(),
         t.MusicBrainzRecordingId,
         db.PlayEvents.Count(p => p.UserId == userId && p.TrackId == t.Id),
-        db.Ratings.Where(x => x.UserId == userId && x.ItemId == t.Id).Select(x => (int?)x.Value).FirstOrDefault());
+        db.Ratings.Where(x => x.UserId == userId && x.ItemId == t.Id).Select(x => (int?)x.Value).FirstOrDefault(),
+        db.AudioFeatures.Where(f => f.TrackId == t.Id).Select(f => f.Loudness).FirstOrDefault());
+
+    /// <summary>Référence de ReplayGain 2.0 (LUFS), à laquelle les clients Subsonic rapportent le gain d'un morceau.</summary>
+    private const double ReplayGainReferenceLufs = -18;
 
     public static Expression<Func<Album, AlbumRow>> Album(SonNuageDbContext db, Guid userId) => a => new AlbumRow(
         a.Id, a.Title, a.ArtistId, a.Artist.Name, a.Year, a.Tracks.Count, a.Tracks.Sum(t => t.DurationSeconds),
@@ -60,6 +64,8 @@ public static class SubsonicLibrary
     public static SubsonicNode Fill(this SubsonicNode n, SongRow s)
     {
         var suffix = Path.GetExtension(s.FilePath).TrimStart('.').ToLowerInvariant();
+        // OpenSubsonic : gain ReplayGain du morceau, d'après le volume moyen mesuré par l'analyse audio.
+        if (s.Loudness is { } loudness) n.Add("replayGain").Attr("trackGain", Math.Round(ReplayGainReferenceLufs - loudness, 2));
         return n.Attr("id", SubsonicIds.Of(SubsonicIds.Track, s.Id))
             .Attr("parent", SubsonicIds.Of(SubsonicIds.Album, s.AlbumId))
             .Attr("isDir", false)

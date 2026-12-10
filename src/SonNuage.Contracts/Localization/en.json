@@ -538,6 +538,8 @@
     "crossfadeOff": "off",
     "seconds": "{value} s",
     "crossfadeHint": "The next track starts while this one fades out (0 to 5 s).",
+    "normalizeVolume": "Normalize average volume",
+    "normalizeVolumeHint": "Brings every track to the same average loudness, measured by the audio analysis, without altering the sound: no more track much louder than the previous one. Tracks not analyzed yet play as they are. Follows the account on all its devices.",
     "infinitePlay": "Infinite play",
     "infinitePlayHint": "At the end of the queue, adds similar tracks (same genre, then same artist) so the music never stops.",
     "infiniteAhead": "Tracks picked ahead",

@@ -514,7 +514,8 @@ public sealed class JamSession : IDisposable, IPlayerRoute
         }
         if (_playingSource == source) return null;
         var meta = state.Track!;
-        return YoutubeTracks.Create(audio.VideoId, meta.Title, meta.Artist, meta.DurationSeconds > 0 ? meta.DurationSeconds : audio.DurationSeconds);
+        return YoutubeTracks.Create(audio.VideoId, meta.Title, meta.Artist, meta.DurationSeconds > 0 ? meta.DurationSeconds : audio.DurationSeconds,
+            audio.LoudnessLufs);
     }
 
     /// <summary>Vrai si la recherche a fini la première ; faux si un nouvel état est arrivé avant.</summary>

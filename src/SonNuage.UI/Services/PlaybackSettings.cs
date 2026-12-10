@@ -25,6 +25,7 @@ public sealed class PlaybackSettings
     private const string CrossfadeKey = "sonnuage.crossfade";
     private const string InfiniteKey = "sonnuage.infinite";
     private const string InfiniteAheadKey = "sonnuage.infinite.ahead";
+    private const string NormalizeKey = "sonnuage.normalize";
     // Enregistrement pas encore parvenu au serveur : la copie locale fait foi jusqu'à son envoi.
     private const string PendingKey = "sonnuage.playback.pending";
     public const double MaxCrossfadeSeconds = PlaybackPreferences.MaxCrossfadeSeconds;
@@ -45,6 +46,12 @@ public sealed class PlaybackSettings
 
     /// <summary>Morceaux gardés d'avance après celui qui joue, en lecture infinie.</summary>
     public int InfiniteAhead { get; private set; } = Services.InfinitePlay.DefaultAhead;
+
+    /// <summary>Normaliser le volume moyen des morceaux (<see cref="VolumeNormalization"/>) : suit le compte.</summary>
+    public bool NormalizeVolume { get; private set; }
+
+    /// <summary>Facteur de volume (0 à 1) de ce morceau, d'après ce réglage et le gain envoyé par le serveur.</summary>
+    public double GainFactor(TrackDto? track) => VolumeNormalization.Factor(track?.GainDb, NormalizeVolume);
 
     private readonly IKeyValueStore _store;
     private readonly AccountStore _accounts;
@@ -70,6 +77,7 @@ public sealed class PlaybackSettings
         CrossfadeSeconds = 0;
         InfinitePlay = false;
         InfiniteAhead = Services.InfinitePlay.DefaultAhead;
+        NormalizeVolume = await store.GetAsync(NormalizeKey) == "1";
         if (double.TryParse(await store.GetAsync(CrossfadeKey), System.Globalization.CultureInfo.InvariantCulture, out var f)) CrossfadeSeconds = ClampFade(f);
         InfinitePlay = await store.GetAsync(InfiniteKey) == "1";
         if (int.TryParse(await store.GetAsync(InfiniteAheadKey), out var a)) InfiniteAhead = Math.Clamp(a, 1, Services.InfinitePlay.MaxAhead);
@@ -97,25 +105,29 @@ public sealed class PlaybackSettings
         // Réponse arrivée après un changement de compte : elle concerne l'ancien.
         if (remote is null || _accounts.Active?.Id != account) return;
         if (pending) await store.SetAsync(PendingKey, null);
-        var prefs = remote.Clamped();
+        // Serveur antérieur à la normalisation (champ absent) : le réglage local reste.
+        var prefs = remote.Clamped() is { NormalizeVolume: null } old ? old with { NormalizeVolume = NormalizeVolume } : remote.Clamped();
         if (prefs == Current) return;
         await ApplyAsync(store, prefs);
         Changed?.Invoke();
     }
 
-    private PlaybackPreferences Current => new(CrossfadeSeconds, InfinitePlay, InfiniteAhead);
+    private PlaybackPreferences Current => new(CrossfadeSeconds, InfinitePlay, InfiniteAhead, NormalizeVolume);
 
     private async Task ApplyAsync(ScopedStore store, PlaybackPreferences prefs)
     {
         CrossfadeSeconds = prefs.CrossfadeSeconds;
         InfinitePlay = prefs.InfinitePlay;
         InfiniteAhead = prefs.InfiniteAhead;
+        NormalizeVolume = prefs.NormalizeVolume ?? NormalizeVolume;
+        await store.SetAsync(NormalizeKey, NormalizeVolume ? "1" : "0");
         await store.SetAsync(CrossfadeKey, CrossfadeSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await store.SetAsync(InfiniteKey, InfinitePlay ? "1" : "0");
         await store.SetAsync(InfiniteAheadKey, InfiniteAhead.ToString());
     }
 
-    public async Task SaveAsync(StreamQuality quality, StreamQuality mobileQuality, int prefetch, double crossfadeSeconds, bool infinitePlay, int infiniteAhead)
+    public async Task SaveAsync(StreamQuality quality, StreamQuality mobileQuality, int prefetch, double crossfadeSeconds, bool infinitePlay, int infiniteAhead,
+        bool? normalizeVolume = null)
     {
         Quality = quality;
         MobileQuality = mobileQuality;
@@ -124,7 +136,7 @@ public sealed class PlaybackSettings
         await store.SetAsync(QualityKey, quality.ToWire());
         await store.SetAsync(MobileQualityKey, mobileQuality.ToWire());
         await store.SetAsync(PrefetchKey, PrefetchCount.ToString());
-        var prefs = new PlaybackPreferences(crossfadeSeconds, infinitePlay, infiniteAhead).Clamped();
+        var prefs = new PlaybackPreferences(crossfadeSeconds, infinitePlay, infiniteAhead, normalizeVolume ?? NormalizeVolume).Clamped();
         await ApplyAsync(store, prefs);
         Changed?.Invoke();
         try

@@ -213,6 +213,14 @@ Constat sur le homelab : certains imports prenaient plus de 3 minutes, là où T
 - ✅ **Réglages de lecture liés au compte** (1.4.0) : fondu, lecture infinie et avance sont enregistrés sur le
   serveur (`/api/me/playback`) et suivent le compte sur tous ses appareils, avec une copie locale pour le hors-ligne.
   Qualité et pré-chargement restent propres à chaque appareil.
+- ✅ **Normalisation du volume** (web, bureau ; Android 🔜) : option « Normaliser le volume moyen » dans Réglages,
+  désactivée par défaut, enregistrée sur le compte. L'analyse Essentia mesure la sonie intégrée EBU R128 de chaque
+  morceau (`LoudnessEBUR128`, six minutes au plus) ; les morceaux déjà analysés sont seulement mesurés, sans refaire le
+  reste. Le serveur envoie un gain (`TrackDto.GainDb`, cible -16 LUFS) que le lecteur applique au volume, sans
+  transcoder : il ne fait que baisser (pas d'écrêtage), de 20 dB au plus, et se combine au fondu enchaîné. Les morceaux
+  pas encore analysés jouent tels quels. Exposé aussi par Subsonic (`replayGain.trackGain` d'OpenSubsonic, référence
+  -18 LUFS). Jam : la lecture YouTube directe prend la sonie que YouTube mesure lui-même (`trackAbsoluteLoudnessLkfs`).
+  - 💡 Mode « album » (garder les écarts d'un album), gain lu dans les tags ReplayGain / R128 avant l'analyse.
 
 1. 🔜 **Valider le nouveau pipeline en conditions réelles** sur le homelab : un gros import (une discographie),
    puis un rescan AcoustID d'un artiste. Regarder les durées par étape dans le volet Tâches.
