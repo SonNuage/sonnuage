@@ -11,7 +11,7 @@ using SonNuage.Server.Data;
 namespace SonNuage.Server.Data.Migrations
 {
     [DbContext(typeof(SonNuageDbContext))]
-    [Migration("20261117190719_SpotifyAccounts")]
+    [Migration("20261210204729_SpotifyAccounts")]
     partial class SpotifyAccounts
     {
         /// <inheritdoc />
@@ -392,6 +392,9 @@ namespace SonNuage.Server.Data.Migrations
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PlaylistId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Title")

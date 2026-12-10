@@ -101,10 +101,10 @@ public sealed class JamSessionTests
         await Until(() => local.State.Current?.Id == track.Id && local.State.IsPlaying);
 
         await server.PushAsync(Playing(JamAudio.Guest, track, position: 160));
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
         await local.SeekAsync(0);
         await local.TogglePlayAsync();
-        await Task.Delay(2000);
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
 
         Assert.False(local.State.IsPlaying);
         Assert.Equal(0, local.State.PositionSeconds);
@@ -120,7 +120,7 @@ public sealed class JamSessionTests
         var server = new FakeJamServer(Playing(JamAudio.Guest));
         using var jam = await SessionAsync(server, local, new Offline(TimeSpan.FromSeconds(4)));
         await jam.JoinAsync("https://spotify.link/x", JamAudio.Guest);
-        await Task.Delay(300);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
 
         await server.PushAsync(Playing(JamAudio.Guest, next) with { SourceTrackId = "spotify-2" });
 
@@ -143,7 +143,7 @@ public sealed class JamSessionTests
 
         route.HoldLocalAudio();
         await local.TogglePlayAsync();
-        await Task.Delay(2000);
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
         Assert.False(local.State.IsPlaying);
 
         await route.TogglePlayAsync();
@@ -163,12 +163,12 @@ public sealed class JamSessionTests
         IPlayerRoute route = jam;
         await jam.JoinAsync("https://spotify.link/x", JamAudio.Guest);
         await Until(() => youtube.Queries.Count > 0);
-        await Task.Delay(500); // la synchro attend maintenant la recherche, sans repasser par son début
+        await Task.Delay(500, TestContext.Current.CancellationToken); // la synchro attend maintenant la recherche, sans repasser par son début
 
         route.HoldLocalAudio();
         found.SetResult();
         await Until(() => youtube.Players > 0);
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
         Assert.False(local.State.IsPlaying);
 
         await route.TogglePlayAsync();
@@ -226,7 +226,7 @@ public sealed class JamSessionTests
         while (!condition())
         {
             if (DateTime.UtcNow > until) throw new TimeoutException("condition jamais remplie");
-            await Task.Delay(20);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
     }
 

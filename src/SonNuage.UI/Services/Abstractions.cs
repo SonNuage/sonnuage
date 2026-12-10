@@ -165,9 +165,6 @@ public static class PlayerRouting
 {
     private static readonly AsyncLocal<bool> Bypassed = new();
 
-    /// <summary>Contourne la route pour le reste du flux asynchrone en cours (et ce qu'il lance).</summary>
-    public static void Bypass() => Bypassed.Value = true;
-
     /// <summary>
     /// Exécute ces commandes sur le lecteur local. Méthode asynchrone : le marqueur posé ici ne remonte pas à
     /// l'appelant, ni avant ni après l'attente.
