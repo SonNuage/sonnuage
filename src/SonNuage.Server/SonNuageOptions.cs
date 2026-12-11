@@ -41,6 +41,8 @@ public sealed class SonNuageOptions
     public string? DenoPath { get; set; }
     /// <summary>fpcalc (Chromaprint) pour l'empreinte acoustique AcoustID. Facultatif.</summary>
     public string FpcalcPath { get; set; } = "fpcalc";
+    /// <summary>Calcule seul les empreintes manquantes (démarrage, fin de scan) : détection des doublons et de l'existant à l'import.</summary>
+    public bool AutoFingerprint { get; set; } = true;
     /// <summary>Contact transmis à MusicBrainz dans le User-Agent, comme l'exigent ses règles d'usage.</summary>
     public string MusicBrainzContact { get; set; } = "https://github.com/SonNuage/sonnuage";
     /// <summary>Bases publiques de la découverte (remplacées dans les tests pour ne rien appeler).</summary>

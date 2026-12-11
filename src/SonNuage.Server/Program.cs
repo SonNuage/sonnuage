@@ -125,6 +125,8 @@ builder.Services.AddSingleton<IJobHandler, AcoustIdRescanJob>();
 builder.Services.AddSingleton<RescanReview>();
 // Doublons : empreintes locales (fpcalc) calculées par lots dans la file « acoustid ».
 builder.Services.AddSingleton<IFingerprinter, FpcalcFingerprinter>();
+builder.Services.AddSingleton<FingerprintScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<FingerprintScheduler>());
 builder.Services.AddSingleton<DuplicateResolver>();
 builder.Services.AddSingleton<IJobHandler, FingerprintJob>();
 builder.Services.AddSingleton<IJobHandler, LibraryMatchJob>();

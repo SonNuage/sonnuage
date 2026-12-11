@@ -1126,7 +1126,8 @@
       "resolved": "Picked: {artist} - {title} ({album}), source {source}, confidence {score}%.",
       "filed": "Filed as {path}.",
       "needsReview": "Confidence below threshold: to review in the YouTube queue.",
-      "canceled": "Import canceled from the tasks."
+      "canceled": "Import canceled from the tasks.",
+      "alreadyInLibrary": "Already in the library ({reason}): {path}. The video points to that track, no file added."
     },
     "acoustid": {
       "noFile": "Audio file not found.",
@@ -1835,7 +1836,7 @@
   },
   "duplicates": {
     "title": "Duplicates",
-    "intro": "Tracks stored in several files: same MusicBrainz recording, or nearly identical acoustic fingerprints. The kept copy receives the favorites, ratings, plays and playlist entries of the others. A removed copy in uploads/ is deleted; in the read-only library it is only hidden.",
+    "intro": "Tracks stored in several files: same MusicBrainz recording, near-identical acoustic fingerprints, or same artist, album and title with a similar length. The kept copy receives the others' favorites, ratings, plays and playlist entries. A discarded copy in uploads/ is deleted; in the read-only library it is only hidden. Fingerprints are computed on their own, in the background.",
     "fingerprint": "Compute fingerprints",
     "fingerprintStarted": "Fingerprinting started (Tasks pane, AcoustID lane).",
     "progress": "Fingerprints computed: {done} / {total} tracks.",
@@ -1843,7 +1844,8 @@
     "none": "No duplicates found.",
     "reason": {
       "recording": "Same MusicBrainz recording",
-      "fingerprint": "Same acoustic fingerprint"
+      "fingerprint": "Same acoustic fingerprint",
+      "metadata": "Same artist, album and title"
     },
     "keep": "Keep",
     "quality": "Quality",
@@ -1858,7 +1860,12 @@
     "confirmDelete": "These files will be permanently deleted from disk:",
     "confirmHide": "These read-only files will be hidden from the library, not deleted:",
     "confirm": "Delete and hide",
-    "resolved": "{deleted} files deleted, {hidden} hidden."
+    "resolved": "{deleted} files deleted, {hidden} hidden.",
+    "resolveAll": "Keep the suggestion everywhere ({count})",
+    "confirmAllTitle": "Resolve every duplicate?",
+    "confirmAll": "For each of the {count} groups, the suggested copy (best quality, then most played) is kept. Other copies in uploads/ are deleted from disk, read-only ones are hidden. Favorites, ratings, plays and playlists move to the kept copies.",
+    "resolvingAll": "Duplicates: {done} / {count} groups…",
+    "resolvedAll": "{groups} groups resolved: {deleted} files deleted, {hidden} hidden."
   },
   "history": {
     "title": "History",

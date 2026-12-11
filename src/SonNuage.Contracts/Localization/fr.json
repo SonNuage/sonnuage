@@ -1126,7 +1126,8 @@
       "resolved": "Retenu : {artist} - {title} ({album}), source {source}, confiance {score} %.",
       "filed": "Rangé dans {path}.",
       "needsReview": "Confiance sous le seuil : à vérifier dans la file YouTube.",
-      "canceled": "Import annulé depuis les tâches."
+      "canceled": "Import annulé depuis les tâches.",
+      "alreadyInLibrary": "Déjà dans la bibliothèque ({reason}) : {path}. La vidéo renvoie à ce morceau, aucun fichier ajouté."
     },
     "acoustid": {
       "noFile": "Fichier audio introuvable.",
@@ -1835,7 +1836,7 @@
   },
   "duplicates": {
     "title": "Doublons",
-    "intro": "Morceaux présents en plusieurs fichiers : même enregistrement MusicBrainz, ou empreintes acoustiques presque identiques. La copie gardée reçoit les favoris, notes, écoutes et entrées de playlist des autres. Une copie écartée dans uploads/ est supprimée ; dans la bibliothèque en lecture seule, elle est seulement masquée.",
+    "intro": "Morceaux présents en plusieurs fichiers : même enregistrement MusicBrainz, empreintes acoustiques presque identiques, ou même artiste, album et titre pour une durée voisine. La copie gardée reçoit les favoris, notes, écoutes et entrées de playlist des autres. Une copie écartée dans uploads/ est supprimée ; dans la bibliothèque en lecture seule, elle est seulement masquée. Les empreintes se calculent seules, en arrière-plan.",
     "fingerprint": "Calculer les empreintes",
     "fingerprintStarted": "Calcul des empreintes lancé (volet Tâches, file AcoustID).",
     "progress": "Empreintes calculées : {done} / {total} morceaux.",
@@ -1843,7 +1844,8 @@
     "none": "Aucun doublon trouvé.",
     "reason": {
       "recording": "Même enregistrement MusicBrainz",
-      "fingerprint": "Même empreinte acoustique"
+      "fingerprint": "Même empreinte acoustique",
+      "metadata": "Même artiste, album et titre"
     },
     "keep": "Garder",
     "quality": "Qualité",
@@ -1858,7 +1860,12 @@
     "confirmDelete": "Ces fichiers seront supprimés définitivement du disque :",
     "confirmHide": "Ces fichiers (lecture seule) seront masqués de la bibliothèque, sans être supprimés :",
     "confirm": "Supprimer et masquer",
-    "resolved": "{deleted} fichiers supprimés, {hidden} masqués."
+    "resolved": "{deleted} fichiers supprimés, {hidden} masqués.",
+    "resolveAll": "Garder la suggestion partout ({count})",
+    "confirmAllTitle": "Résoudre tous les doublons ?",
+    "confirmAll": "Pour chacun des {count} groupes, la copie suggérée (meilleure qualité, puis la plus écoutée) est gardée. Les autres copies dans uploads/ sont supprimées du disque, celles en lecture seule sont masquées. Favoris, notes, écoutes et playlists passent sur les copies gardées.",
+    "resolvingAll": "Doublons : {done} / {count} groupes…",
+    "resolvedAll": "{groups} groupes résolus : {deleted} fichiers supprimés, {hidden} masqués."
   },
   "history": {
     "title": "Historique",
