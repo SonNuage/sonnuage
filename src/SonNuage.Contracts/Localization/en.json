@@ -1963,7 +1963,7 @@
     "importing": "Importing “{title}” from YouTube…",
     "unavailable": "“{title}” isn’t in your library and couldn’t be imported.",
     "notFound": "“{title}”, playing on Spotify, wasn’t found (same song, same version): SonNuage stays silent until the next track.",
-    "needConnect": "Connect your Spotify account first.",
+    "needConnect": "Connect your Spotify account first, from the desktop app or the Android app (Settings → Join a Jam): a browser cannot do it. The link follows your account: Jam then works here too.",
     "connectOnDevice": "A browser will open to sign in to Spotify, then come back here.",
     "unreachable": "SonNuage’s server isn’t answering: try again in a moment."
   }
