@@ -7,6 +7,7 @@
 #              dans le registre du projet, pour l'application Android (dépôt sonnuage-android)
 #  - release : sur main, semantic-release choisit la version et crée le tag vX.Y.Z et sa release. Le pipeline du
 #              tag publie alors l'image :X.Y.Z et les paquets NuGet X.Y.Z
+#  - deploy  : sur ce tag, l'image :X.Y.Z est mise en ligne sur le homelab (job deploy)
 #
 # Rapidité, sur le runner du homelab :
 #  - paquets NuGet dans /nuget, un dossier de la machine monté par le runner (ni zip ni téléversement)
@@ -15,7 +16,7 @@
 #    publiée par le job. Ni démon Docker ni téléchargement de la base.
 # Les jobs ci-image et runtime-base utilisent docker-in-docker : le runner doit être en mode privileged.
 
-stages: [prepare, test, publish, release]
+stages: [prepare, test, publish, release, deploy]
 
 variables:
   NUGET_PACKAGES: /nuget
@@ -205,3 +206,27 @@ semantic-release:
   script:
     - apk add --no-cache git > /dev/null
     - npx --yes -p semantic-release@25.0.9 -p @semantic-release/gitlab@13.3.3 -p conventional-changelog-conventionalcommits@9.3.1 semantic-release
+
+# Mise en ligne sur le homelab à chaque release (tag vX.Y.Z), une fois l'image :X.Y.Z étiquetée. Le job se connecte
+# en SSH au compte sonnuage-deploy, dont la clé ne peut lancer que « deploy X.Y.Z » : /usr/local/bin/sonnuage-deploy
+# télécharge l'image, sauvegarde la base, pose SONNUAGE_VERSION dans le .env du stack, redémarre et attend que le
+# service soit sain, sinon remet la version et la base d'avant (le job échoue alors). Revenir à une version :
+# relancer le job deploy de son tag, ou « sudo sonnuage-deploy X.Y.Z » sur le homelab.
+# Variables protégées (tags v* seulement) : DEPLOY_SSH_KEY et DEPLOY_KNOWN_HOSTS (fichiers), DEPLOY_HOST.
+deploy:
+  stage: deploy
+  image: alpine:3.22
+  needs: [server-image-tags]
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $DEPLOY_SSH_KEY
+  resource_group: production
+  interruptible: false
+  environment:
+    name: production
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - apk add --no-cache openssh-client > /dev/null
+    - chmod 600 "$DEPLOY_SSH_KEY"
+    - ssh -i "$DEPLOY_SSH_KEY" -o UserKnownHostsFile="$DEPLOY_KNOWN_HOSTS" -o BatchMode=yes -o ConnectTimeout=20
+        "sonnuage-deploy@$DEPLOY_HOST" "deploy ${CI_COMMIT_TAG#v}"

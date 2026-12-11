@@ -18,7 +18,7 @@ Légende : ✅ fait · 🔜 prochain · 💡 idée à creuser · ⚠️ limite c
 | Tâches | ✅ volet « Tâches » dans l'admin : files, suites de tâches, journal en direct, annulation et relance, rescan AcoustID |
 | Applis tierces | ✅ API Subsonic / OpenSubsonic (`/rest/*`) : Symfonium, Feishin, DSub, Substreamer, Tempo… |
 | Paroles | ✅ synchronisées dans le lecteur : fichier `.lrc` à côté du morceau, sinon LRCLIB (aussi par Subsonic) |
-| Déploiement | ✅ Docker Compose sur le homelab (SonNuage + Elasticsearch), CI GitLab avec runner dédié, APK Android signé |
+| Déploiement | ✅ Docker Compose sur le homelab (SonNuage + Elasticsearch), CI GitLab avec runner dédié, mise en ligne automatique de chaque release (image du registre, sauvegarde de la base, retour arrière), APK Android signé |
 
 ## Livré récemment
 
