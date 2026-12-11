@@ -24,8 +24,8 @@ public sealed class SpotifyLoopbackAuthTests
             await Task.CompletedTask;
         });
 
-        Assert.True(auth.CanConnect(Jam.Spotify));
-        Assert.Null(await auth.ConnectAsync(Jam.Spotify, Ct));
+        Assert.True(auth.CanConnect(SonNuage.Contracts.Jam.Spotify));
+        Assert.Null(await auth.ConnectAsync(SonNuage.Contracts.Jam.Spotify, Ct));
         var sent = HttpUtility.ParseQueryString(opened!.Query);
         Assert.Equal("accounts.spotify.com", opened.Host);
         Assert.StartsWith("http://127.0.0.1:", sent["redirect_uri"]);
@@ -37,7 +37,7 @@ public sealed class SpotifyLoopbackAuthTests
     {
         var auth = new SpotifyLoopbackAuth(_ => Task.CompletedTask);
         var watch = Stopwatch.StartNew();
-        var connect = auth.ConnectAsync(Jam.Spotify, Ct);
+        var connect = auth.ConnectAsync(SonNuage.Contracts.Jam.Spotify, Ct);
 
         auth.LeftApp();
         auth.ReturnedToApp();
@@ -50,6 +50,6 @@ public sealed class SpotifyLoopbackAuthTests
     public async Task No_browser_is_an_error_the_page_can_show()
     {
         var auth = new SpotifyLoopbackAuth(_ => throw new InvalidOperationException("no browser"));
-        await Assert.ThrowsAsync<HttpRequestException>(() => auth.ConnectAsync(Jam.Spotify, Ct));
+        await Assert.ThrowsAsync<HttpRequestException>(() => auth.ConnectAsync(SonNuage.Contracts.Jam.Spotify, Ct));
     }
 }
