@@ -26,6 +26,7 @@ public sealed class YoutubeImporter(
     YoutubeSettingsStore settings,
     Storage.StorageGuard storage,
     ScanCoordinator scans,
+    IFingerprinter fingerprinter,
     IOptions<SonNuageOptions> options,
     TimeProvider time,
     ILogger<YoutubeImporter> logger) : BackgroundService
@@ -310,14 +311,32 @@ public sealed class YoutubeImporter(
 
             _active[id] = _active[id] with { Stage = "tagging" };
             var thumbnail = YtDlp.BestThumbnail(download.Info) ?? item.ThumbnailUrl;
-            var final = await writer.WriteAsync(download.AudioPath, resolution.Best, item.VideoId, thumbnail, ct);
-            var track = (await scans.ScanFilesNowAsync([final], ct)).FirstOrDefault();
-            ctx.Info(Tx.Key("jobs.yt.filed", ("path", Path.GetRelativePath(options.Value.UploadPath, final).Replace('\\', '/'))));
+            double? duration = download.Info["duration"] is JsonValue dv && dv.GetValueKind() == JsonValueKind.Number ? dv.GetValue<double>() : null;
+
+            // Déjà dans la bibliothèque (autre vidéo du même morceau, autre abonnement, fichier de music/) : la vidéo
+            // renvoie au morceau existant au lieu d'en créer un second.
+            var print = await FingerprintAsync(ctx, download.AudioPath, ct);
+            var existing = await ExistingCopy.FindAsync(db, Guid.TryParse(resolution.Best.RecordingId, out var rec) ? rec : null, print,
+                resolution.Best.Artist, resolution.Best.Album, resolution.Best.Title, duration, ct);
+            Track? track;
+            if (existing is not null)
+            {
+                track = existing.Track;
+                ctx.Info(Tx.Key("jobs.yt.alreadyInLibrary", ("path", Tx.Literal(AdminPath(track.FilePath))), ("reason", Tx.Key("duplicates.reason." + existing.Reason))));
+            }
+            else
+            {
+                var final = await writer.WriteAsync(download.AudioPath, resolution.Best, item.VideoId, thumbnail, ct);
+                track = (await scans.ScanFilesNowAsync([final], ct)).FirstOrDefault();
+                ctx.Info(Tx.Key("jobs.yt.filed", ("path", Path.GetRelativePath(options.Value.UploadPath, final).Replace('\\', '/'))));
+                // L'empreinte calculée sert aux imports suivants (et à la page Doublons) sans recalcul.
+                if (track is not null && print is not null) await SaveFingerprintAsync(db, track, print, ct);
+            }
 
             item.Title = Truncate(YtDlp.Str(download.Info, "title"), 500) ?? item.Title;
             item.Channel = Truncate(YtDlp.Str(download.Info, "channel") ?? YtDlp.Str(download.Info, "uploader"), 200) ?? item.Channel;
             item.ThumbnailUrl = Truncate(thumbnail, 1000);
-            if (download.Info["duration"] is JsonValue d && d.GetValueKind() == JsonValueKind.Number) item.DurationSeconds = d.GetValue<double>();
+            if (duration is not null) item.DurationSeconds = duration;
             item.TrackId = track?.Id;
             item.MatchConfidence = resolution.Confidence;
             item.MatchSource = resolution.Best.Source;
@@ -343,6 +362,35 @@ public sealed class YoutubeImporter(
             _active.TryRemove(id, out _);
         }
     }
+
+    /// <summary>Empreinte du fichier téléchargé, ou null (fpcalc absent ou en échec : l'import continue sans).</summary>
+    private async Task<RawFingerprint?> FingerprintAsync(JobContext ctx, string path, CancellationToken ct)
+    {
+        if (!fingerprinter.Available) return null;
+        try
+        {
+            return await fingerprinter.ComputeAsync(path, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            ctx.Warn(Tx.Key("jobs.fingerprints.failed", ("track", Tx.Literal(Path.GetFileName(path))), ("error", Tx.Literal(ex.Message))));
+            return null;
+        }
+    }
+
+    private async Task SaveFingerprintAsync(SonNuageDbContext db, Track track, RawFingerprint print, CancellationToken ct)
+    {
+        var row = await db.Fingerprints.FirstOrDefaultAsync(f => f.TrackId == track.Id, ct);
+        if (row is null) db.Fingerprints.Add(row = new TrackFingerprint { TrackId = track.Id });
+        row.Data = Fingerprints.ToBytes(print.Values.Take(Fingerprints.MaxValues).ToArray());
+        row.DurationSeconds = print.DurationSeconds;
+        row.FileModifiedUtc = track.FileModifiedUtc;
+        row.ComputedAt = time.GetUtcNow();
+        row.Error = null;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private string AdminPath(string path) => Api.AdminEndpoints.RelativePath(path, LibraryScanner.RootsOf(options.Value));
 
     /// <summary>Suite annulée depuis l'admin : l'import passe en échec (relançable) au lieu de repartir seul.</summary>
     internal async Task CanceledAsync(IServiceProvider services, Guid? itemId, CancellationToken ct)

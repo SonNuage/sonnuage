@@ -8,11 +8,19 @@
 <div class="page">
     <AdminNav Title="@L["duplicates.title"]">
         <Actions>
+            @if (_data is { Groups.Count: > 0 } d)
+            {
+                <button class="btn danger" disabled="@_busy" @onclick="() => _confirmAll = true"><Icon Name="delete" Size="18" /> @L["duplicates.resolveAll", ("count", L.Number(d.Groups.Count))]</button>
+            }
             <button class="btn" disabled="@(_data is not { FingerprintAvailable: true })" @onclick="FingerprintAsync"><Icon Name="refresh" Size="18" /> @L["duplicates.fingerprint"]</button>
             <a class="btn" href="admin/tasks">@L["dash.jobsLink"]</a>
         </Actions>
         <ChildContent>
         <p class="muted small">@L["duplicates.intro"]</p>
+        @if (_progress is { } p)
+        {
+            <p class="small" role="status">@L["duplicates.resolvingAll", ("done", L.Number(p.Done)), ("count", L.Number(p.Count))]</p>
+        }
         <Loader Loading="_data is null && _error is null" Error="@_error" OnRetry="LoadAsync">
             @if (_data is { } data)
             {
@@ -97,7 +105,19 @@
     </Footer>
 </Modal>
 
+<Modal Open="_confirmAll" OpenChanged="v => _confirmAll = v" Title="@L["duplicates.confirmAllTitle"]">
+    <ChildContent>
+        <p>@L["duplicates.confirmAll", ("count", L.Number(_data?.Groups.Count ?? 0))]</p>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => _confirmAll = false">@L["common.cancel"]</button>
+        <button class="btn danger" disabled="@_busy" @onclick="ResolveAllAsync">@L["duplicates.confirm"]</button>
+    </Footer>
+</Modal>
+
 @code {
+    private bool _confirmAll;
+    private (int Done, int Count)? _progress;
     private DuplicatesDto? _data;
     private string? _error;
     private DuplicateGroupDto? _confirm;
@@ -135,6 +155,46 @@
         catch (Exception ex) when (ex is ApiException or HttpRequestException)
         {
             Ui.Notify(L.Server(ex.Message), true);
+        }
+    }
+
+    /// <summary>Chaque groupe garde la copie choisie (ou suggérée), l'un après l'autre : un échec n'arrête pas les suivants.</summary>
+    private async Task ResolveAllAsync()
+    {
+        if (_data is not { } data) return;
+        _confirmAll = false;
+        _busy = true;
+        var groups = data.Groups.ToList();
+        int deleted = 0, hidden = 0, resolved = 0;
+        string? failure = null;
+        try
+        {
+            for (var i = 0; i < groups.Count; i++)
+            {
+                _progress = (i, groups.Count);
+                StateHasChanged();
+                var keep = KeepOf(groups[i]);
+                try
+                {
+                    var result = await Api.ResolveDuplicatesAsync(new ResolveDuplicatesRequest(keep, ReviewSelection.Removal(groups[i].Copies, keep).RemoveIds));
+                    deleted += result?.Deleted.Count ?? 0;
+                    hidden += result?.Hidden.Count ?? 0;
+                    resolved++;
+                    _keep.Remove(GroupKey(groups[i]));
+                }
+                catch (Exception ex) when (ex is ApiException or HttpRequestException)
+                {
+                    failure ??= L.Server(ex.Message);
+                }
+            }
+            Ui.Notify(L["duplicates.resolvedAll", ("groups", L.Number(resolved)), ("deleted", L.Number(deleted)), ("hidden", L.Number(hidden))]);
+            if (failure is not null) Ui.Notify(failure, true);
+        }
+        finally
+        {
+            _progress = null;
+            _busy = false;
+            await LoadAsync();
         }
     }
 

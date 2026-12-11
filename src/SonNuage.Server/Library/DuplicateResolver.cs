@@ -31,9 +31,13 @@ public sealed class DuplicateResolver(IOptions<SonNuageOptions> options, SearchI
             t.Id,
             t.MusicBrainzRecordingId,
             t.DurationSeconds,
+            t.ArtistName,
+            t.AlbumTitle,
+            t.Title,
             Data = db.Fingerprints.Where(f => f.TrackId == t.Id).Select(f => f.Data).FirstOrDefault(),
         }).ToListAsync(ct);
-        return rows.Select(r => new DuplicateCandidate(r.Id, r.MusicBrainzRecordingId, r.DurationSeconds, r.Data is null ? null : Fingerprints.FromBytes(r.Data))).ToList();
+        return rows.Select(r => new DuplicateCandidate(r.Id, r.MusicBrainzRecordingId, r.DurationSeconds, r.Data is null ? null : Fingerprints.FromBytes(r.Data),
+            DuplicateFinder.IdentityOf(r.ArtistName, r.AlbumTitle, r.Title))).ToList();
     }
 
     /// <summary>Les copies forment-elles un seul groupe de doublons (même enregistrement, de proche en proche) ?</summary>

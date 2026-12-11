@@ -25,6 +25,21 @@ public static partial class NameNormalizer
         return sb.Length > 0 ? sb.ToString() : value.Trim().ToLowerInvariant();
     }
 
+    /// <summary>
+    /// Comme <see cref="Key"/>, mais sans retirer le suffixe entre parenthèses : « Surrender (Ultamix) » et
+    /// « Surrender » restent distincts. Pour reconnaître deux copies d'un même titre, pas pour regrouper.
+    /// </summary>
+    public static string ExactKey(string value)
+    {
+        var s = RemoveDiacritics(value).ToLowerInvariant();
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s)
+        {
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+        }
+        return sb.Length > 0 ? sb.ToString() : value.Trim().ToLowerInvariant();
+    }
+
     public static string SortName(string name)
     {
         foreach (var prefix in new[] { "The ", "Les ", "Le ", "La ", "L'" })

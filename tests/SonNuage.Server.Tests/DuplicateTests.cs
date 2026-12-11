@@ -345,6 +345,51 @@ public sealed class DuplicateTests(DuplicateLibraryFactory factory) : IClassFixt
         Assert.Contains(("fingerprint", new byte[] { 3, 4 }), groups.Select(g => (g.Reason, g.Ids)), new GroupComparer());
     }
 
+    [Fact]
+    public void Same_artist_album_and_title_of_similar_length_are_one_group()
+    {
+        DuplicateCandidate C(int id, double duration, string title, string album = "Grand Theft Auto VI: Original Score") =>
+            new(new Guid(id, 0, 0, new byte[8]), null, duration, null, DuplicateFinder.IdentityOf("Justice feat. Tame Impala", album, title));
+        var tracks = new[]
+        {
+            // Deux vidéos YouTube du même morceau : casse et ponctuation différentes, trois secondes d'écart.
+            C(1, 224, "Flower in a Hurricane"), C(2, 221, "Flower In A Hurricane!"),
+            C(3, 300, "Flower in a Hurricane"), // même nom, une minute de plus : une autre version
+            C(4, 224, "Flower in a Hurricane (Remix)"), // la parenthèse compte
+            C(5, 224, "Flower in a Hurricane", album: "Singles"), // autre album
+        };
+
+        var group = Assert.Single(DuplicateFinder.Find(tracks));
+        Assert.Equal("metadata", group.Reason);
+        Assert.Equal(new byte[] { 1, 2 }, group.Ids.Select(id => id.ToByteArray()[0]).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task An_import_finds_the_copy_already_in_the_library()
+    {
+        await AdminAsync();
+        await WithDbAsync(async db =>
+        {
+            var list = await db.Tracks.AsNoTracking().SingleAsync(t => t.FilePath == Path.GetFullPath(factory.ListInMusic), Ct);
+            var print = await db.Tracks.AsNoTracking().SingleAsync(t => t.FilePath == Path.GetFullPath(factory.PrintInMusic), Ct);
+
+            // Même enregistrement MusicBrainz, quels que soient les tags de la vidéo.
+            var byRecording = await ExistingCopy.FindAsync(db, DuplicateLibraryFactory.ListRecording, null, "Autre", null, "Autre", null, Ct);
+            Assert.Equal(("recording", DuplicateLibraryFactory.ListRecording), (byRecording?.Reason, byRecording?.Track.MusicBrainzRecordingId));
+
+            // Mêmes artiste, album et titre (casse près), durée voisine.
+            var byName = await ExistingCopy.FindAsync(db, null, null, print.ArtistName.ToUpperInvariant(), print.AlbumTitle, print.Title,
+                print.DurationSeconds + 2, Ct);
+            Assert.Equal("metadata", byName?.Reason);
+            Assert.Contains(byName!.Track.Id, new[] { print.Id, await TrackIdAsync(factory.PrintInUploads) });
+
+            // Durée trop éloignée, autre titre ou enregistrement inconnu : rien.
+            Assert.Null(await ExistingCopy.FindAsync(db, null, null, print.ArtistName, print.AlbumTitle, print.Title, print.DurationSeconds + 60, Ct));
+            Assert.Null(await ExistingCopy.FindAsync(db, Guid.NewGuid(), null, list.ArtistName, list.AlbumTitle, list.Title + " (Live)", list.DurationSeconds, Ct));
+            return true;
+        });
+    }
+
     private sealed class GroupComparer : IEqualityComparer<(string, byte[])>
     {
         public bool Equals((string, byte[]) x, (string, byte[]) y) => x.Item1 == y.Item1 && x.Item2.SequenceEqual(y.Item2);

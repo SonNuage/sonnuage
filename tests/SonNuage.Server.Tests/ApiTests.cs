@@ -41,6 +41,8 @@ public class SonNuageFactory : WebApplicationFactory<Program>
         builder.UseSetting("SonNuage:InitialAdminUser", "admin");
         builder.UseSetting("SonNuage:InitialAdminPassword", AdminPassword);
         builder.UseSetting("SonNuage:WatchFileSystem", "false");
+        // Empreintes à la demande dans les tests (sinon une suite démarre seule et fausse les attentes sur la file).
+        builder.UseSetting("SonNuage:AutoFingerprint", "false");
         builder.UseSetting("SonNuage:BehindProxy", "false");
         builder.UseSetting("SonNuage:LoginAttemptsPerMinute", "1000");
         // Bases publiques de la découverte : un port fermé, pour ne jamais rien appeler depuis les tests.
