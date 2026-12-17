@@ -78,6 +78,10 @@ else
         <JamBanner />
         <PlayerBar />
         <PairingConfirm />
+        @if (Ui.VisualizerOpen && Player.State.Current is not null)
+        {
+            <Visualizer />
+        }
     </div>
 }
 

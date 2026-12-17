@@ -232,6 +232,7 @@ app.MapHealthChecks("/healthz").AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapLibraryEndpoints();
 app.MapStreamEndpoints();
+app.MapAmbienceEndpoints();
 app.MapMeEndpoints();
 app.MapDeviceEndpoints();
 app.MapHistoryEndpoints();

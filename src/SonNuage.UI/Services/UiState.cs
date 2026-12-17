@@ -33,6 +33,16 @@ public sealed class UiState(ApiClient api, IPlayer player, Localizer L)
         Changed?.Invoke();
     }
 
+    /// <summary>Visualiseur plein écran (voir <see cref="IVisualizerHost"/>).</summary>
+    public bool VisualizerOpen { get; private set; }
+
+    public void SetVisualizerOpen(bool open)
+    {
+        VisualizerOpen = open;
+        if (open) NowPlayingOpen = false;
+        Changed?.Invoke();
+    }
+
     /// <summary>Le plein écran montre les paroles à la place de la pochette.</summary>
     public bool LyricsShown { get; private set; }
 

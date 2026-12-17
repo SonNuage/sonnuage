@@ -1,0 +1,145 @@
+@* Visualiseur plein écran (télé) : une ambiance vidéo, le lecteur seul, ou un dessin qui suit la musique. Les contrôles
+   s'effacent au bout de quelques secondes et reviennent à la première touche (visualizer.js). *@
+@implements IAsyncDisposable
+@inject IPlayer Player
+@inject UiState Ui
+@inject ApiClient Api
+@inject IVisualizerHost Host
+@inject IKeyValueStore Store
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<div class="visualizer vis-@Kind" @ref="_root">
+    <canvas @ref="_canvas" hidden="@(Kind != "scene")"></canvas>
+    <button class="icon-btn vis-close" title="@L["visualizer.close"]" @onclick="Close"><Icon Name="close" Size="28" /></button>
+
+    @if (State.Current is { } track)
+    {
+        <div class="vis-track">
+            <Cover AlbumId="track.AlbumId" HasCover="track.HasCover" Size="600" Seed="@track.AlbumTitle" />
+            <div class="vis-names">
+                <span class="vis-title">@track.Title</span>
+                <span class="vis-artist">@track.ArtistName</span>
+            </div>
+        </div>
+    }
+
+    <div class="vis-controls">
+        <div class="vis-seek">
+            <span class="time">@Format.Duration(State.PositionSeconds)</span>
+            <input type="range" class="slider" min="0" max="@Max" step="any" value="@Position" style="@Pct" @onchange="SeekAsync" aria-label="@L["player.position"]" />
+            <span class="time">@Format.Duration(State.DurationSeconds)</span>
+        </div>
+        <div class="vis-buttons">
+            <button class="icon-btn" title="@L["player.previous"]" @onclick="Player.PreviousAsync"><Icon Name="previous" Size="32" /></button>
+            <button class="play-btn vis-play" title="@(State.IsPlaying ? L["player.pause"] : L["player.play"])" @onclick="Player.TogglePlayAsync"><Icon Name="@(State.IsPlaying ? "pause" : "play")" Size="32" /></button>
+            <button class="icon-btn" title="@L["player.next"]" @onclick="Player.NextAsync"><Icon Name="next" Size="32" /></button>
+        </div>
+        <div class="vis-scenes">
+            @foreach (var (id, name) in _choices)
+            {
+                <button class="vis-choice" aria-pressed="@(id == _choice ? "true" : "false")" @onclick="() => ChooseAsync(id)">@name</button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private const string ChoiceKey = "sonnuage.visualizer";
+    private const string Minimal = "minimal";
+    private const string VideoPrefix = "video:";
+
+    /// <summary>Dessins de visualizer.js.</summary>
+    private static readonly string[] Scenes = ["bars", "wave", "alchemy", "battery", "vortex", "stars"];
+
+    private ElementReference _root;
+    private ElementReference _canvas;
+    private IJSObjectReference? _js;
+    private IDisposable? _backHandler;
+    private IReadOnlyList<AmbienceDto> _ambiences = [];
+    private List<(string Id, string Name)> _choices = [];
+    private string _choice = Minimal;
+    private bool _playing;
+
+    private PlayerState State => Player.State;
+    private int Max => (int)Math.Max(1, Math.Ceiling(State.DurationSeconds));
+    private int Position => (int)Math.Min(State.PositionSeconds, Max);
+    private string Pct => $"--pct: {(State.PositionSeconds / Max * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+    private string Kind => _choice == Minimal ? Minimal : _choice.StartsWith(VideoPrefix, StringComparison.Ordinal) ? "video" : "scene";
+
+    protected override void OnInitialized()
+    {
+        Player.StateChanged += Refresh;
+        _backHandler = Nav.CloseOnBack(() => Ui.VisualizerOpen, Close);
+        ListChoices();
+    }
+
+    private void ListChoices() => _choices =
+    [
+        (Minimal, L["visualizer.minimal"]),
+        .. _ambiences.Select(a => (VideoPrefix + a.File, a.Name)),
+        .. Scenes.Select(s => (s, L[$"visualizer.{s}"])),
+    ];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _js = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/SonNuage.UI/visualizer.js");
+        await _js.InvokeVoidAsync("open", _root, _canvas);
+        try
+        {
+            _ambiences = await Api.AmbiencesAsync() ?? [];
+            ListChoices();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException)
+        {
+            // Serveur plus ancien ou injoignable : le reste du visualiseur marche sans ses vidéos.
+        }
+        var last = await Store.GetAsync(ChoiceKey);
+        await ChooseAsync(_choices.Any(c => c.Id == last) ? last! : Scenes[0]);
+        _playing = State.IsPlaying;
+        await _js.InvokeVoidAsync("playing", _playing);
+        StateHasChanged();
+        await Host.StartSoundAsync();
+    }
+
+    private async Task ChooseAsync(string id)
+    {
+        if (_js is null) return;
+        _choice = id;
+        await Store.SetAsync(ChoiceKey, id);
+        await _js.InvokeVoidAsync("scene", Kind == "scene" ? id : null, Kind == "video");
+        var video = _ambiences.FirstOrDefault(a => VideoPrefix + a.File == id);
+        if (video is not null && await Api.AmbienceUrlAsync(video) is { } url) await Host.PlayVideoAsync(url, $"{video.File}|{video.Version}");
+        else await Host.StopVideoAsync();
+    }
+
+    private void Refresh() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (_js is null || _playing == State.IsPlaying) return;
+        _playing = State.IsPlaying;
+        await _js.InvokeVoidAsync("playing", _playing);
+    });
+
+    private Task SeekAsync(ChangeEventArgs e) =>
+        double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Player.SeekAsync(s) : Task.CompletedTask;
+
+    private void Close() => Ui.SetVisualizerOpen(false);
+
+    public async ValueTask DisposeAsync()
+    {
+        Player.StateChanged -= Refresh;
+        _backHandler?.Dispose();
+        await Host.StopAsync();
+        if (_js is null) return;
+        try
+        {
+            await _js.InvokeVoidAsync("close");
+            await _js.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

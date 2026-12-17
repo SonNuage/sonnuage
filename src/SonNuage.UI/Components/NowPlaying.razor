@@ -2,6 +2,7 @@
 @inject IPlayer Player
 @inject UiState Ui
 @inject NavigationManager Nav
+@inject IVisualizerHost Visualizer
 
 @if (State.Current is { } track)
 {
@@ -17,6 +18,10 @@
                 <span class="np-context">@L["player.nowPlaying"]</span>
             }
             <div class="np-header-actions">
+                @if (Visualizer.Available)
+                {
+                    <button class="icon-btn" title="@L["visualizer.open"]" @onclick="() => Ui.SetVisualizerOpen(true)"><Icon Name="equalizer" /></button>
+                }
                 <JamButton Variant="icon" />
                 <button class="icon-btn" title="@L["nav.queue"]" @onclick='() => Go("queue")'><Icon Name="queue" /></button>
             </div>

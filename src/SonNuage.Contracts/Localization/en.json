@@ -1963,6 +1963,17 @@
     "small": "Small",
     "smallest": "Very small"
   },
+  "visualizer": {
+    "open": "Visualizer",
+    "close": "Close the visualizer",
+    "minimal": "Minimal",
+    "bars": "Bars",
+    "wave": "Waves",
+    "alchemy": "Alchemy",
+    "battery": "Battery",
+    "vortex": "Vortex",
+    "stars": "Stars"
+  },
   "glyph": {
     "title": "Glyph",
     "toggle": "Animate the cloud on the Glyph during playback",

@@ -2,6 +2,7 @@
 @inject IPlayer Player
 @inject UiState Ui
 @inject NavigationManager Nav
+@inject IVisualizerHost Visualizer
 
 @if (State.Current is { } track)
 {
@@ -55,6 +56,10 @@
         </div>
 
         <div class="pb-right desktop-only">
+            @if (Visualizer.Available)
+            {
+                <button class="icon-btn" title="@L["visualizer.open"]" @onclick="() => Ui.SetVisualizerOpen(true)"><Icon Name="equalizer" Size="20" /></button>
+            }
             <button class="icon-btn" title="@L["player.lyrics.show"]" @onclick="Ui.OpenLyrics"><Icon Name="lyrics" Size="20" /></button>
             <a class="icon-btn" href="queue" title="@L["nav.queue"]"><Icon Name="queue" Size="20" /></a>
             <button class="icon-btn" title="@L["player.mute"]" @onclick="ToggleMuteAsync">
