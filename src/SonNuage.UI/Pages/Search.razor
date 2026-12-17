@@ -8,6 +8,7 @@
         <Icon Name="search" />
         <input @ref="_input" class="input" type="search" placeholder="@L["search.placeholder"]" value="@_query" autofocus autocomplete="off"
                @oninput="e => _query = e.Value?.ToString() ?? string.Empty" />
+        <VoiceButton OnText="q => _query = q" />
     </div>
 
     <SearchResults Query="@_query" OnSearched="UpdateAddress" OnCorrection="q => _query = q" />

@@ -45,6 +45,7 @@ builder.Services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.Ke
 builder.Services.AddSingleton<SonNuage.Server.Subsonic.SubsonicPasswords>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<SigningKeyProvider>();
+builder.Services.AddSingleton<SignInCodes>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<InitialAdminSeeder>();

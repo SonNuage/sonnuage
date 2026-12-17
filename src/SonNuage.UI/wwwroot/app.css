@@ -524,6 +524,9 @@ select.input { cursor: pointer; }
 
 .search-box { position: relative; max-width: 480px; margin-bottom: 1.5rem; color: var(--search-ink); }
 .search-box .icon { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: var(--search-icon); }
+.search-box .voice-btn { position: absolute; right: .3rem; top: 50%; translate: 0 -50%; color: var(--search-icon); }
+.search-box .voice-btn:hover { color: var(--search-ink); }
+.search-box:has(.voice-btn) .input { padding-right: 3rem; }
 .search-box .input { padding-left: 2.6rem; border-radius: 999px; background: var(--search-bg); color: var(--search-ink); }
 
 /* ---------- Barre de lecture ---------- */
@@ -618,6 +621,10 @@ button.lyric:hover { color: var(--text); }
 .auth-page { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: linear-gradient(var(--auth-from), var(--auth-to)); }
 .auth-card { width: min(420px, 100%); background: var(--bg); border-radius: 12px; padding: 2.5rem 2rem; display: flex; flex-direction: column; gap: 1rem; align-items: stretch; text-align: center; }
 .auth-card svg { align-self: center; }
+/* Télé : QR code de connexion à côté du formulaire (voir PairingCode.razor). */
+.auth-page:has(.pairing) { gap: 1.5rem; flex-wrap: wrap; }
+.auth-card.pairing { width: min(340px, 100%); order: -1; }
+.pairing-qr { width: 220px; height: 220px; border-radius: 8px; }
 .auth-card label { display: flex; flex-direction: column; gap: .35rem; text-align: left; font-weight: 600; font-size: .9rem; }
 
 /* ---------- Admin ---------- */

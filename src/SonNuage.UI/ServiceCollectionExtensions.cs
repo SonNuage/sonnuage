@@ -34,6 +34,9 @@ public static class ServiceCollectionExtensions
         // Connexion à un service d'écoute (Spotify) : l'hôte capable (Android, bureau) remplace ce défaut sans effet.
         services.TryAddSingleton<IMusicServiceAuth, NoMusicServiceAuth>();
         services.TryAddSingleton<IJamScanner, NoJamScanner>();
+        services.AddSingleton<PairingRequests>();
+        services.TryAddSingleton<IPairingDisplay, NoPairingDisplay>();
+        services.TryAddSingleton<IVoiceInput, NoVoiceInput>();
         services.AddSingleton<YoutubeDirect>();
         services.AddSingleton<JamSession>();
         return services;

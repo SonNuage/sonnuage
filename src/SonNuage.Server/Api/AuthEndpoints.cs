@@ -20,6 +20,22 @@ public static class AuthEndpoints
             return Results.Ok(await tokens.IssueAsync(user, Truncate(req.DeviceName, 100), null, ct));
         }).RequireRateLimiting(LoginRateLimit).AllowAnonymous();
 
+        // Connecter un autre appareil (télé) sans y saisir de mot de passe : celui-ci demande un code, l'autre l'échange.
+        g.MapPost("/codes", async (HttpContext http, SonNuageDbContext db, SignInCodes codes, CancellationToken ct) =>
+        {
+            var user = await db.Users.FindAsync([http.User.UserId()], ct);
+            return user is null ? Results.Unauthorized() : Results.Ok(codes.Create(user));
+        }).RequireAuthorization();
+
+        g.MapPost("/codes/login", async (SignInCodeRequest req, SignInCodes codes, SonNuageDbContext db, TokenService tokens, CancellationToken ct) =>
+        {
+            var entry = codes.Redeem(req.Code ?? "");
+            var user = entry is null ? null : await db.Users.FindAsync([entry.UserId], ct);
+            if (user is null || user.SecurityStamp != entry!.SecurityStamp)
+                return Results.Problem(Tx.Key("errors.auth.code"), statusCode: StatusCodes.Status401Unauthorized);
+            return Results.Ok(await tokens.IssueAsync(user, Truncate(req.DeviceName, 100), null, ct));
+        }).RequireRateLimiting(LoginRateLimit).AllowAnonymous();
+
         g.MapPost("/refresh", async (RefreshRequest req, TokenService tokens, CancellationToken ct) =>
         {
             var result = await tokens.RefreshAsync(req.RefreshToken ?? "", ct);

@@ -156,7 +156,8 @@
     "passwordMin": "Password: {min} characters minimum.",
     "auth": {
       "invalid": "Invalid credentials.",
-      "wrongPassword": "Current password is incorrect."
+      "wrongPassword": "Current password is incorrect.",
+      "code": "Sign-in code expired or already used."
     },
     "keys": {
       "nameRequired": "Name required (100 characters max)."
@@ -266,6 +267,7 @@
     }
   },
   "login": {
+    "codeInvalid": "The code has expired: scan the QR code again.",
     "unreachable": "Server unreachable: {message}",
     "tooManyAttempts": "Too many attempts, try again in a minute.",
     "invalid": "Invalid username or password.",
@@ -449,6 +451,8 @@
   },
   "search": {
     "placeholder": "Artists, albums, tracks…",
+    "voice": "Voice search",
+    "voicePrompt": "What do you want to listen to?",
     "didYouMean": "Did you mean",
     "noResults": "No results for “{query}”.",
     "tracks": "Tracks",
@@ -1935,6 +1939,29 @@
     "appPlaying": "{app} is playing {title} · {artist}",
     "savedQueue": "Queue saved by {app}: {count} tracks, current: {title}",
     "resume": "Resume here"
+  },
+  "pairing": {
+    "title": "Sign in with your phone",
+    "howTo": "Scan this code with the camera of the phone where SonNuage is installed, or from SonNuage: Settings › Devices. The phone must be on the same network.",
+    "connect": "Connect a TV",
+    "connectHint": "Open SonNuage on the TV, then scan the QR code it shows.",
+    "scan": "Scan the QR code",
+    "scanHint": "Point at the QR code shown by the TV",
+    "confirm": "Connect “{device}” to the account {account}?",
+    "confirmHint": "This device will have access to your account. Only confirm if you see the QR code on your own TV.",
+    "confirmButton": "Connect",
+    "done": "“{device}” is connected.",
+    "notACode": "This QR code does not come from a SonNuage device on the local network.",
+    "unreachable": "“{device}” is not answering. Check that the phone is on the same network, then scan again."
+  },
+  "tv": {
+    "title": "TV display",
+    "size": "Interface size",
+    "largest": "Very large",
+    "large": "Large",
+    "normal": "Normal",
+    "small": "Small",
+    "smallest": "Very small"
   },
   "glyph": {
     "title": "Glyph",

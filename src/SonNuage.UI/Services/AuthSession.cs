@@ -104,21 +104,33 @@ public sealed class AuthSession
         await _accounts.LoadAsync();
         var server = _accounts.IsMultiAccount ? _accounts.LoginServer : _endpoint.BaseAddress;
         if (server is null) return Text("errors.serverNotConfigured");
+        return await SignInAsync(server, "api/auth/login", new LoginRequest(username, password, deviceName), "login.invalid");
+    }
 
+    /// <summary>Connexion avec un code à usage unique transmis par un autre appareil du compte (QR code, voir PairingChannel).</summary>
+    public async Task<string?> LoginWithCodeAsync(Uri server, string code, string deviceName)
+    {
+        await _accounts.LoadAsync();
+        return await SignInAsync(server, "api/auth/codes/login", new SignInCodeRequest(code, deviceName), "login.codeInvalid");
+    }
+
+    /// <summary>Demande une session et l'enregistre. Null si tout va bien, sinon le message à afficher.</summary>
+    private async Task<string?> SignInAsync<T>(Uri server, string path, T request, string refusedKey)
+    {
         using var http = CreateClient(server);
         HttpResponseMessage response;
         try
         {
-            response = await http.PostAsJsonAsync("api/auth/login", new LoginRequest(username, password, deviceName), JsonDefaults.Options);
+            response = await http.PostAsJsonAsync(path, request, JsonDefaults.Options);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             return Text("login.unreachable", ("message", ex.Message));
         }
         if ((int)response.StatusCode == 429) return Text("login.tooManyAttempts");
-        if (!response.IsSuccessStatusCode) return Text("login.invalid");
+        if (!response.IsSuccessStatusCode) return Text(refusedKey);
         var tokens = await response.Content.ReadFromJsonAsync<TokenResponse>(JsonDefaults.Options);
-        if (tokens is null) return Text("login.invalid");
+        if (tokens is null) return Text(refusedKey);
 
         if (!_accounts.IsMultiAccount)
         {

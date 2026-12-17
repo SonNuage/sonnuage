@@ -156,7 +156,8 @@
     "passwordMin": "Mot de passe : {min} caractères minimum.",
     "auth": {
       "invalid": "Identifiants invalides.",
-      "wrongPassword": "Mot de passe actuel incorrect."
+      "wrongPassword": "Mot de passe actuel incorrect.",
+      "code": "Code de connexion expiré ou déjà utilisé."
     },
     "keys": {
       "nameRequired": "Nom requis (100 caractères au plus)."
@@ -266,6 +267,7 @@
     }
   },
   "login": {
+    "codeInvalid": "Le code a expiré : scannez de nouveau le QR code.",
     "unreachable": "Serveur injoignable : {message}",
     "tooManyAttempts": "Trop de tentatives, réessayez dans une minute.",
     "invalid": "Identifiants invalides.",
@@ -449,6 +451,8 @@
   },
   "search": {
     "placeholder": "Artistes, albums, titres…",
+    "voice": "Recherche vocale",
+    "voicePrompt": "Que voulez-vous écouter ?",
     "didYouMean": "Vouliez-vous dire",
     "noResults": "Aucun résultat pour « {query} ».",
     "tracks": "Titres",
@@ -1935,6 +1939,29 @@
     "appPlaying": "{app} joue {title} · {artist}",
     "savedQueue": "File enregistrée par {app} : {count} titres, en cours : {title}",
     "resume": "Reprendre ici"
+  },
+  "pairing": {
+    "title": "Se connecter avec le téléphone",
+    "howTo": "Scannez ce code avec l’appareil photo du téléphone où SonNuage est installé, ou depuis SonNuage : Réglages › Appareils. Le téléphone doit être sur le même réseau.",
+    "connect": "Connecter une télé",
+    "connectHint": "Ouvrez SonNuage sur la télé, puis scannez le QR code qu’elle affiche.",
+    "scan": "Scanner le QR code",
+    "scanHint": "Visez le QR code affiché par la télé",
+    "confirm": "Connecter « {device} » au compte {account} ?",
+    "confirmHint": "Cet appareil aura accès à votre compte. Ne confirmez que si vous voyez le QR code sur votre propre télé.",
+    "confirmButton": "Connecter",
+    "done": "« {device} » est connecté.",
+    "notACode": "Ce QR code ne vient pas d’un appareil SonNuage du réseau local.",
+    "unreachable": "« {device} » ne répond pas. Vérifiez que le téléphone est sur le même réseau, puis scannez de nouveau."
+  },
+  "tv": {
+    "title": "Affichage sur la télé",
+    "size": "Taille de l’interface",
+    "largest": "Très grande",
+    "large": "Grande",
+    "normal": "Normale",
+    "small": "Petite",
+    "smallest": "Très petite"
   },
   "glyph": {
     "title": "Glyph",

@@ -1,0 +1,64 @@
+@* QR code de connexion d'une télé, à côté du formulaire : le téléphone connecté le scanne (Réglages › Appareils) et lui
+   transmet le serveur et un code à usage unique (voir PairingChannel). *@
+@implements IDisposable
+@inject IPairingDisplay Display
+@inject AuthSession Auth
+@inject DeviceIdentity Identity
+
+@if (_image is { } image)
+{
+    <section class="auth-card pairing">
+        <h2>@L["pairing.title"]</h2>
+        <svg class="pairing-qr" viewBox="0 0 @image.Size @image.Size" role="img" aria-label="@L["pairing.title"]" shape-rendering="crispEdges">
+            <rect width="@image.Size" height="@image.Size" fill="#fff" />
+            <path d="@image.Path" fill="#000" />
+        </svg>
+        <p class="muted">@L["pairing.howTo"]</p>
+        @if (_error is not null)
+        {
+            <p class="form-error">@_error</p>
+        }
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource _alive = new();
+    private QrImage? _image;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Display.Available || OperatingSystem.IsBrowser()) return;
+        await Identity.LoadAsync();
+        if (_alive.IsCancellationRequested || PairingChannel.Open(Identity.Name) is not { } channel) return;
+        _image = Display.Draw(channel.Link.ToString());
+        _ = ServeAsync(channel);
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("browser")]
+    private async Task ServeAsync(PairingChannel channel)
+    {
+        using (channel)
+        {
+            try
+            {
+                await channel.ServeAsync(SignInAsync, _alive.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    private async Task<string?> SignInAsync(PairingOffer offer)
+    {
+        await InvokeAsync(async () =>
+        {
+            _error = await Auth.LoginWithCodeAsync(offer.Server, offer.Code, Identity.Name);
+            StateHasChanged();
+        });
+        return _error;
+    }
+
+    public void Dispose() => _alive.Cancel();
+}
