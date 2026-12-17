@@ -13,6 +13,9 @@ public sealed class SonNuageOptions
     /// <summary>Base SQLite, clé de signature, caches.</summary>
     public string DataPath { get; set; } = "var";
 
+    /// <summary>Vidéos d'ambiance du visualiseur (mp4, webm, mkv). Vide : <c>&lt;DataPath&gt;/ambiences</c>.</summary>
+    public string? AmbiencePath { get; set; }
+
     public string FfmpegPath { get; set; } = "ffmpeg";
 
     /// <summary>Taille max du cache de transcodage avant purge LRU.</summary>

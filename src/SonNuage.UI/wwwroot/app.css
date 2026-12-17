@@ -1046,3 +1046,35 @@ pre.mono { white-space: pre-wrap; word-break: break-all; background: var(--log-b
 @media (max-width: 768px) {
   .jam-banner { margin: 0 .5rem .25rem; border-radius: var(--radius); border-top: 0; padding: .5rem .75rem; }
 }
+
+/* Visualiseur plein écran (Visualizer.razor). La page derrière est masquée : la télécommande n'y va pas, et la vidéo
+   d'ambiance, jouée sous la webview, se voit à travers. */
+.visualizer { position: fixed; inset: 0; z-index: 200; background: #000; color: #fff; overflow: hidden; visibility: visible; }
+.vis-open .shell > :not(.visualizer) { visibility: hidden; }
+.vis-open .shell > :not(.visualizer) * { visibility: hidden !important; }
+.vis-video-on, .vis-video-on body, .vis-video-on .shell, .vis-video-on .visualizer { background: transparent !important; }
+.visualizer canvas { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
+/* Coins arrondis, noirs dehors : un cadre par-dessus l'image, qui vaut aussi pour la vidéo jouée sous la page. */
+.visualizer:not(.vis-minimal)::before { content: ""; position: absolute; inset: 0; border-radius: 99px; box-shadow: 0 0 0 99px #000; pointer-events: none; }
+.vis-close { position: absolute; top: 1.5rem; right: 1.5rem; color: #fff; }
+.vis-track { position: absolute; left: 3rem; bottom: 13.5rem; display: flex; align-items: center; gap: 1.25rem; max-width: 70%; text-shadow: 0 1px 8px #000; }
+.vis-track .cover { width: 96px; height: 96px; border-radius: 6px; flex-shrink: 0; }
+.vis-names { display: flex; flex-direction: column; min-width: 0; }
+.vis-title { font-size: 1.8rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-artist { font-size: 1.1rem; color: #ddd; }
+.vis-controls { position: absolute; inset: auto 0 0; padding: 6rem 3rem 2rem; display: flex; flex-direction: column; gap: 1rem; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+.vis-seek { display: flex; align-items: center; gap: 1rem; }
+.vis-seek .slider { flex: 1; }
+.vis-buttons { display: flex; align-items: center; justify-content: center; gap: 1.5rem; }
+.vis-buttons .icon-btn { color: #fff; }
+.vis-scenes { display: flex; gap: .6rem; overflow-x: auto; padding: 6px; scrollbar-width: none; }
+.vis-choice { flex-shrink: 0; padding: .5rem 1rem; border: 0; border-radius: 99px; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.vis-choice[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.vis-close, .vis-track, .vis-controls { transition: opacity .35s; }
+.visualizer.idle { cursor: none; }
+.visualizer.idle .vis-close, .visualizer.idle .vis-controls, .visualizer.idle:not(.vis-minimal) .vis-track { opacity: 0; }
+/* Minimal : la pochette et le titre restent, en se déplaçant à peine pour ne pas marquer l'écran. */
+.vis-minimal .vis-track { left: 0; right: 0; bottom: auto; top: 11%; flex-direction: column; max-width: none; text-align: center; animation: vis-drift 240s linear infinite; }
+.vis-minimal .vis-track .cover { width: 46vh; height: 46vh; }
+.vis-minimal .vis-names { max-width: 80%; }
+@keyframes vis-drift { 25% { transform: translate(14px, 8px); } 50% { transform: translate(0, 16px); } 75% { transform: translate(-14px, 8px); } }

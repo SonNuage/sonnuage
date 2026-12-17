@@ -37,6 +37,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<PairingRequests>();
         services.TryAddSingleton<IPairingDisplay, NoPairingDisplay>();
         services.TryAddSingleton<IVoiceInput, NoVoiceInput>();
+        services.TryAddSingleton<IVisualizerHost, NoVisualizerHost>();
         services.AddSingleton<YoutubeDirect>();
         services.AddSingleton<JamSession>();
         return services;

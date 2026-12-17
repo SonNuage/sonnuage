@@ -360,6 +360,15 @@ public sealed class ApiClient(IHttpClientFactory httpFactory, IServerEndpoint en
         return new Uri(endpoint.BaseAddress, $"api/albums/{albumId}/cover?size={size}&t={auth.MediaToken}").ToString();
     }
 
+    public Task<List<AmbienceDto>?> AmbiencesAsync() => GetAsync<List<AmbienceDto>>("api/ambiences");
+
+    public async Task<string?> AmbienceUrlAsync(AmbienceDto ambience)
+    {
+        var token = await auth.GetMediaTokenAsync();
+        if (token is null || endpoint.BaseAddress is null) return null;
+        return new Uri(endpoint.BaseAddress, $"api/ambiences/{Uri.EscapeDataString(ambience.File)}?t={token}").ToString();
+    }
+
     public async Task<string?> StreamUrlAsync(Guid trackId, StreamQuality quality)
     {
         var token = await auth.GetMediaTokenAsync();

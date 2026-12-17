@@ -1963,6 +1963,17 @@
     "small": "Petite",
     "smallest": "Très petite"
   },
+  "visualizer": {
+    "open": "Visualiseur",
+    "close": "Fermer le visualiseur",
+    "minimal": "Minimal",
+    "bars": "Barres",
+    "wave": "Ondes",
+    "alchemy": "Alchimie",
+    "battery": "Batterie",
+    "vortex": "Vortex",
+    "stars": "Étoiles"
+  },
   "glyph": {
     "title": "Glyph",
     "toggle": "Animer le nuage sur le Glyph pendant la lecture",
