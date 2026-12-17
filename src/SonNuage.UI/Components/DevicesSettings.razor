@@ -19,6 +19,8 @@
         <button class="btn" type="submit" disabled="@_busy">@L["devices.save"]</button>
     </form>
 
+    <PairDevice />
+
     @if (_devices is { } devices)
     {
         <h3>@L["devices.connected"]</h3>

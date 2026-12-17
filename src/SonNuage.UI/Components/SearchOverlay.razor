@@ -21,6 +21,7 @@
                 <Icon Name="search" />
                 <input @ref="_input" class="input" type="search" placeholder="@L["search.placeholder"]" value="@_query" autocomplete="off"
                        @oninput="e => _query = e.Value?.ToString() ?? string.Empty" />
+                <VoiceButton OnText="q => _query = q" />
             </div>
             <button class="icon-btn search-overlay-close" title="@L["common.close"]" @onclick="Close"><Icon Name="close" /></button>
         </div>

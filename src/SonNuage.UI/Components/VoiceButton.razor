@@ -1,0 +1,29 @@
+@* Bouton micro d'un champ de recherche : ouvre la dictée du système. Absent sans dictée. *@
+@inject IVoiceInput Voice
+
+@if (Voice.Available)
+{
+    <button type="button" class="icon-btn voice-btn" title="@L["search.voice"]" aria-label="@L["search.voice"]" @onclick="ListenAsync"><Icon Name="mic" /></button>
+}
+
+@code {
+    /// <summary>Phrase dictée.</summary>
+    [Parameter] public EventCallback<string> OnText { get; set; }
+
+    private bool _busy;
+
+    // Pas de bouton grisé pendant l'écoute : il perdrait la sélection, que la télécommande ne retrouverait plus.
+    private async Task ListenAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            if (await Voice.ListenAsync(L["search.voicePrompt"], L.Language) is { Length: > 0 } text) await OnText.InvokeAsync(text);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

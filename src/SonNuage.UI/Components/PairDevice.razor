@@ -1,0 +1,29 @@
+@* « Connecter une télé » : scanne le QR code affiché par SonNuage sur la télé. La suite est dans PairingConfirm. *@
+@inject IJamScanner Scanner
+@inject PairingRequests Requests
+@inject UiState Ui
+
+@if (Scanner.Available)
+{
+    <h3>@L["pairing.connect"]</h3>
+    <p class="muted small">@L["pairing.connectHint"]</p>
+    <button class="btn" disabled="@_busy" @onclick="ScanAsync"><Icon Name="qr-scan" Size="18" /> @L["pairing.scan"]</button>
+}
+
+@code {
+    private bool _busy;
+
+    private async Task ScanAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (await Scanner.ScanAsync("pairing.scanHint", CancellationToken.None) is { Length: > 0 } text && !Requests.Open(text))
+                Ui.Notify(L["pairing.notACode"], true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,64 @@
+@* Confirmation avant de connecter une télé au compte actif (voir PairingRequests), puis envoi. *@
+@implements IDisposable
+@inject PairingRequests Requests
+@inject AccountStore Accounts
+@inject ApiClient Api
+@inject UiState Ui
+
+@if (Accounts.Active is { } account && Requests.Current is { } link)
+{
+    <Modal Open="true" OpenChanged="_ => Cancel()" Title="@L["pairing.connect"]">
+        <ChildContent>
+            <p>@L["pairing.confirm", ("device", link.DeviceName), ("account", account.Label)]</p>
+            <p class="muted small">@L["pairing.confirmHint"]</p>
+        </ChildContent>
+        <Footer>
+            <button class="btn" disabled="@_busy" @onclick="Cancel">@L["common.cancel"]</button>
+            <button class="btn primary" disabled="@_busy" @onclick="() => SendAsync(link, account)">@(_busy ? L["login.submitting"] : L["pairing.confirmButton"])</button>
+        </Footer>
+    </Modal>
+}
+
+@code {
+    private bool _busy;
+
+    protected override void OnInitialized() => Requests.Changed += Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void Cancel()
+    {
+        if (!_busy) Requests.Close();
+    }
+
+    private async Task SendAsync(PairingLink link, Account account)
+    {
+        if (OperatingSystem.IsBrowser()) return;
+        _busy = true;
+        try
+        {
+            var code = await Api.CreateSignInCodeAsync();
+            var reply = code is null ? null : await PairingChannel.SendAsync(link, new PairingOffer(account.Server, code.Code), CancellationToken.None);
+            if (reply is { Error: null })
+            {
+                Ui.Notify(L["pairing.done", ("device", link.DeviceName)]);
+                Requests.Close();
+            }
+            else Ui.Notify(reply?.Error ?? L["pairing.unreachable", ("device", link.DeviceName)], true);
+        }
+        catch (ApiException ex)
+        {
+            Ui.Notify(L.Server(ex.Message), true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            Ui.Notify(L["login.unreachable", ("message", ex.Message)], true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => Requests.Changed -= Refresh;
+}

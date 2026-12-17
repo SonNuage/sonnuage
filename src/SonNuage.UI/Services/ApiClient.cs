@@ -107,6 +107,8 @@ public sealed class ApiClient(IHttpClientFactory httpFactory, IServerEndpoint en
     public Task ChangePasswordAsync(string current, string next) =>
         SendAsync(HttpMethod.Post, "api/auth/password", new ChangePasswordRequest(current, next));
     public Task<SubsonicAccessDto?> SubsonicAccessAsync() => GetAsync<SubsonicAccessDto>("api/me/subsonic");
+    /// <summary>Code à usage unique pour connecter un autre appareil à ce compte.</summary>
+    public Task<SignInCodeDto?> CreateSignInCodeAsync() => SendAsync<SignInCodeDto>(HttpMethod.Post, "api/auth/codes");
     public Task<SubsonicAccessDto?> CreateSubsonicPasswordAsync() => SendAsync<SubsonicAccessDto>(HttpMethod.Post, "api/me/subsonic");
     public Task RevokeSubsonicPasswordAsync() => SendAsync(HttpMethod.Delete, "api/me/subsonic");
 

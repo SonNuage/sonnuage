@@ -17,6 +17,11 @@ public sealed record LoginRequest(string Username, string Password, string? Devi
 
 public sealed record RefreshRequest(string RefreshToken);
 
+/// <summary>Code de connexion à usage unique, demandé par un appareil connecté pour en connecter un autre (une télé).</summary>
+public sealed record SignInCodeDto(string Code, DateTimeOffset ExpiresAt);
+
+public sealed record SignInCodeRequest(string Code, string? DeviceName);
+
 /// <summary>
 /// <see cref="MediaToken"/> s'ajoute en query (<c>?t=</c>) aux URL de flux et de pochettes,
 /// pour les lecteurs qui ne savent pas envoyer d'en-tête Authorization (balise audio, img).
